@@ -17,24 +17,24 @@ small{color:#aaa;word-break:break-all}
 </head>
 <body>
 <main>
-<h1>☕ Cafezeira <span class="v">v0.28.0</span> — pacote completo</h1>
+<h1>☕ Cafezeira <span class="v">v0.29.0</span> — pacote completo</h1>
 <p>Este é o aplicativo inteiro num arquivo só (<b>.wgt</b>), com tudo dentro.
 Baixe no PC, ponha na pasta <b>TIZEM TV</b> e instale uma vez pelo CMD.
 Não apaga playlists, login nem configurações — instala por cima do que já está na TV.</p>
-<p><a class="btn" id="dl" href="#">⬇️ Baixar Cafezeira-Tizen-v0.28.0.wgt</a></p>
+<p><a class="btn" id="dl" href="#">⬇️ Baixar Cafezeira-Tizen-v0.29.0.wgt</a></p>
 <p id="msg">Preparando o arquivo…</p>
 <h2>No CMD, um comando por vez</h2>
 <pre>cd %USERPROFILE%\Downloads\"TIZEM TV"
 set PATH=C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;%PATH%
 sdb connect IP_DA_TV:26101
-mkdir cafezeira-app28
-tar -xf Cafezeira-Tizen-v0.28.0.wgt -C cafezeira-app28
-tizen package -t wgt -s cafezinho-tizem -- cafezeira-app28
-copy cafezeira-app28\Cafezeira.wgt Cafezeira-assinado.wgt
+mkdir cafezeira-app29
+tar -xf Cafezeira-Tizen-v0.29.0.wgt -C cafezeira-app29
+tizen package -t wgt -s cafezinho-tizem -- cafezeira-app29
+copy cafezeira-app29\Cafezeira.wgt Cafezeira-assinado.wgt
 tizen install -n Cafezeira-assinado.wgt -t UN50MU6100</pre>
 <p>Se o <code>sdb connect</code> falhar, confira o IP atual da TV e o
 <b>Host PC IP</b> cadastrado nela (o IP do PC muda de vez em quando).</p>
-<p><small>SHA-256 do pacote: c931544cc90c45a2179a6755b5095ee5710a136b01e9b6b9453449d1cd8bd1ca<br>
+<p><small>SHA-256 do pacote: 599920b19962f840fc588629ed9b449e9b7ce2ca059f9d4079307d4533e92a91<br>
 Cafezeira, autoria cafezl, inspirado no Revera.</small></p>
 </main>
 <script>
@@ -44,7 +44,7 @@ Cafezeira, autoria cafezl, inspirado no Revera.</small></p>
     var bin = atob(b64.replace(/\s/g, '')), bytes = new Uint8Array(bin.length), i;
     for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     var url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-    a.href = url; a.download = 'Cafezeira-Tizen-v0.28.0.wgt';
+    a.href = url; a.download = 'Cafezeira-Tizen-v0.29.0.wgt';
     msg.textContent = 'Pronto: toque no botão verde para baixar (' + Math.round(bytes.length / 1024) + ' KB).';
   }).catch(function () {
     msg.textContent = 'Não consegui preparar o arquivo aqui. Recarregue a página.';
