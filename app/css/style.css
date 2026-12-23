@@ -678,3 +678,9 @@ body,#backdrop,#page,.tv-hero,.hero,.welcome-hero{background:#000!important}
 .hero-img{object-fit:contain!important;object-position:right center;background:#000;opacity:1!important}
 #backdrop-img{object-fit:contain!important;background:#000;opacity:.22}
 .tv-hero-shade{background:-webkit-linear-gradient(left,#000 0%,rgba(0,0,0,.88) 46%,rgba(0,0,0,0) 78%)!important;background:linear-gradient(to right,#000 0%,rgba(0,0,0,.88) 46%,rgba(0,0,0,0) 78%)!important}
+
+/* v0.20.0 ver tudo + grade completa */
+.shelf-count{color:#1DB954;font-size:22px}
+.grid-wrap{padding:10px 56px 30px}
+.grid-wrap .card{margin-bottom:22px}
+.shelf-more .cover{background:#12261a!important}

@@ -1,4 +1,14 @@
-/* Cafezeira Tizen v0.19.0
+/* Cafezeira Tizen v0.20.0
+   v0.20.0: Spotify puxa TUDO sozinho no login/sync: playlists (ate
+   1000), curtidas (ate 10000, paginando), albuns salvos, artistas
+   seguidos (cursor, todos) e top artistas/faixas; prateleiras ganham
+   "Ver tudo (N)" (antes so 12 cartoes apareciam e parecia que nao
+   puxou). Playlist do Spotify abre com TODAS as faixas (sem teto de
+   300). YouTube: playlist COMPLETA paginando Piped (/nextpage) e
+   Invidious (continuation) ate acabar - 3000+ nao para mais em 200;
+   guarda compacto na TV e lista grande renderiza em blocos de 250
+   (fila com todas). Honesto: se a API do Spotify bloquear sem
+   Premium do dono (403), privada/curtida nao vem - o Registro diz.
    v0.19.0: login puxa playlists automaticamente (Spotify via API quando
    liberada + publicas salvas + YouTube salvas/populares, tudo junto no
    Inicio/Biblioteca); capa/hero fundo preto OLED (#000), imagem contida
@@ -99,7 +109,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.19.0';
+  var APP_VERSION = '0.20.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -385,9 +395,22 @@
   function shelfHtml(title, list, listId) {
     if (!list || !list.length) return '';
     lists[listId] = list;
-    var h = '<div class="shelf"><div class="shelf-title">' + esc(title) + '</div><div class="row">', i;
+    var h = '<div class="shelf"><div class="shelf-title">' + esc(title) +
+      ' <span class="shelf-count">(' + list.length + ')</span></div><div class="row">', i;
     for (i = 0; i < Math.min(list.length, 12); i++) h += cardHtml(list[i], i, listId);
+    if (list.length > 12)
+      h += '<div class="card foc shelf-more" data-act="shelf-all" data-list="' + listId +
+        '" data-id="' + esc(title) + '"><div class="cover"><div class="note">&#8594;</div></div>' +
+        '<div class="card-name">Ver tudo</div><div class="card-sub">' + list.length + ' itens</div></div>';
     return h + '</div></div>';
+  }
+  function renderCardGrid(title, list, listId) {
+    stopPoll(); backFn = function () { go('library'); };
+    lists[listId] = list;
+    var h = '<div class="greet">' + esc(title) + '</div><div class="greet-sub">' + list.length +
+      ' itens · tudo que foi puxado</div><div class="grid-wrap">', i;
+    for (i = 0; i < list.length; i++) h += cardHtml(list[i], i, listId);
+    page.innerHTML = h + '</div>'; page.scrollTop = 0; focusFirst('.card');
   }
   function rowHtml(it, idx, listId) {
     return '<div class="trow foc" data-act="play" data-list="' + listId + '" data-idx="' + idx + '">' +
@@ -616,8 +639,39 @@
      Cache local + sync na abertura, periodico, ao voltar p/ Inicio/
      Biblioteca se velho, e manual. So re-renderiza se algo mudou.
      Curtir na TV sincroniza de volta (user-library-modify). */
-  function spCache() { return store('cafezeira_spcache') || {}; }
-  function spCacheSave(patch) { var c = spCache(), k; for (k in patch) if (patch.hasOwnProperty(k)) c[k] = patch[k]; store('cafezeira_spcache', c); return c; }
+  function spImgCompact(u) {
+    var m = /i\.scdn\.co\/image\/([A-Za-z0-9]+)/.exec(u || '');
+    return m ? 'spimg:' + m[1] : (u || '');
+  }
+  function spImgExpand(u) {
+    return u && u.indexOf('spimg:') === 0 ? 'https://i.scdn.co/image/' + u.slice(6) : (u || '');
+  }
+  function spCacheExpandList(list) {
+    var out = [], i, it, k, copy;
+    for (i = 0; list && i < list.length; i++) { it = list[i]; copy = {};
+      for (k in it) if (it.hasOwnProperty(k)) copy[k] = it[k];
+      copy.img = spImgExpand(it.img); out.push(copy); }
+    return out;
+  }
+  function spCacheCompactList(list) {
+    var out = [], i, it, k, copy;
+    for (i = 0; list && i < list.length; i++) { it = list[i]; copy = {};
+      for (k in it) if (it.hasOwnProperty(k)) copy[k] = it[k];
+      copy.img = spImgCompact(it.img); out.push(copy); }
+    return out;
+  }
+  function spCache() {
+    var c = store('cafezeira_spcache') || {}, keys = ['playlists','liked','top','recent','albums','artists','topArtists'], i;
+    for (i = 0; i < keys.length; i++) if (c[keys[i]]) c[keys[i]] = spCacheExpandList(c[keys[i]]);
+    return c;
+  }
+  function spCacheSave(patch) {
+    var c = store('cafezeira_spcache') || {}, k;
+    var keys = { playlists: 1, liked: 1, top: 1, recent: 1, albums: 1, artists: 1, topArtists: 1 };
+    for (k in patch) if (patch.hasOwnProperty(k)) c[k] = keys[k] ? spCacheCompactList(patch[k]) : patch[k];
+    store('cafezeira_spcache', c);
+    return spCache();
+  }
   function syncBadge(txt) { var el = document.getElementById('syncbadge'); if (el) el.textContent = txt || ''; }
   function lastSyncStr() {
     var c = spCache(); if (!c.lastSync) return 'nunca';
@@ -653,13 +707,17 @@
     if (sel) setFocus(sel);
   }
   function spPaged(path, max, ok) {
-    var items = [];
+    var items = [], total = 0;
     function next(offset) {
       var sep = path.indexOf('?') >= 0 ? '&' : '?';
       spApi(path + sep + 'limit=50&offset=' + offset, function (d) {
-        items = items.concat(d.items || []);
-        if (d.next && items.length < max) next(offset + 50); else ok(items);
-      }, function (st) { ok(items.length ? items : null, st); });
+        var got = d.items || [];
+        total = d.total || total;
+        items = items.concat(got);
+        if (got.length && items.length < max && (d.next || items.length < total))
+          next(offset + got.length);
+        else ok(items, null, total);
+      }, function (st) { ok(items.length ? items : null, st, total); });
     }
     next(0);
   }
@@ -678,7 +736,9 @@
       if (!spBlocked() && scopeError && hadError >= 5 && !Object.keys(patch).length) spMarkBlocked();
       logEvent(spBlocked() ? 'erro' : 'sync', spBlocked() ? 'Sincronização bloqueada sem Premium' :
         scopeError ? 'Sincronização com erro de permissão · reconectar pelo QR' :
-        'Biblioteca sincronizada · ' + ((patch.playlists || []).length) + ' playlists, ' + ((patch.liked || []).length) + ' curtidas');
+        'Biblioteca sincronizada · ' + ((patch.playlists || []).length) + ' playlists, ' +
+        ((patch.liked || []).length) + ' curtidas, ' + ((patch.artists || []).length) + ' artistas seguidos, ' +
+        ((patch.albums || []).length) + ' álbuns');
       syncBadge(spBlocked() ? 'Spotify bloqueado sem Premium · modo sem API' :
         scopeError ? 'Spotify: reconecte p/ novas permissões' :
         'Spotify sincronizado ' + lastSyncStr());
@@ -686,20 +746,21 @@
       if (done) done(changed);
     }
     function err(st) { hadError++; if (st === 403) scopeError = true; }
-    spPaged('/me/playlists', 200, function (items, st) {
+    spPaged('/me/playlists', 1000, function (items, st, total) {
       if (items) { var out = [], i, p;
         for (i = 0; i < items.length; i++) { p = items[i]; if (!p) continue;
           out.push({ kind: 'playlist', playlistId: p.id, name: p.name, snapshot: p.snapshot_id || '',
             img: p.images && p.images.length ? p.images[0].url : '',
             sub: (p.tracks ? p.tracks.total : 0) + ' faixas · ' + (p.owner ? p.owner.display_name || '' : '') }); }
-        patch.playlists = out;
+        patch.playlists = out; patch.playlistsTotal = total || out.length;
       } else err(st);
       fin();
     });
-    spPaged('/me/tracks', 200, function (items, st) {
-      if (items) patch.liked = spTracks(items, true); else err(st); fin();
+    spPaged('/me/tracks', 10000, function (items, st, total) {
+      if (items) { patch.liked = spTracks(items, true); patch.likedTotal = total || patch.liked.length; }
+      else err(st); fin();
     });
-    spApi('/me/top/tracks?limit=30&time_range=medium_term', function (d) { patch.top = spTracks(d.items, false); fin(); },
+    spApi('/me/top/tracks?limit=50&time_range=medium_term', function (d) { patch.top = spTracks(d.items, false); fin(); },
       function (st) { err(st); fin(); });
     spApi('/me/player/recently-played?limit=30', function (d) {
       var seen = {}, out = [], i, t;
@@ -707,7 +768,7 @@
         if (t && !seen[t.spotifyId]) { seen[t.spotifyId] = 1; out.push(t); } }
       patch.recent = out; fin();
     }, function (st) { err(st); fin(); });
-    spPaged('/me/albums', 100, function (items, st) {
+    spPaged('/me/albums', 1000, function (items, st) {
       if (items) { var out = [], i, a;
         for (i = 0; i < items.length; i++) { a = items[i] && items[i].album; if (!a) continue;
           out.push({ kind: 'album', albumId: a.id, name: a.name,
@@ -717,14 +778,18 @@
       } else err(st);
       fin();
     });
-    spApi('/me/following?type=artist&limit=30', function (d) {
-      var list = (d.artists && d.artists.items) || [], out = [], i, a;
-      for (i = 0; i < list.length; i++) { a = list[i];
-        out.push({ kind: 'artist', artistId: a.id, name: a.name,
-          img: a.images && a.images.length ? a.images[0].url : '', sub: 'Artista seguido' }); }
-      patch.artists = out; fin();
-    }, function (st) { err(st); fin(); });
-    spApi('/me/top/artists?limit=20&time_range=medium_term', function (d) {
+    (function followPage(after, acc) {
+      spApi('/me/following?type=artist&limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), function (d) {
+        var list = (d.artists && d.artists.items) || [], i, a;
+        for (i = 0; i < list.length; i++) { a = list[i];
+          acc.push({ kind: 'artist', artistId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '', sub: 'Artista seguido' }); }
+        var cur = d.artists && d.artists.cursors && d.artists.cursors.after;
+        if (cur && list.length && acc.length < 2000) followPage(cur, acc);
+        else { patch.artists = acc; fin(); }
+      }, function (st) { if (acc.length) patch.artists = acc; else err(st); fin(); });
+    })('', []);
+    spApi('/me/top/artists?limit=50&time_range=medium_term', function (d) {
       var out = [], i, a;
       for (i = 0; i < (d.items || []).length; i++) { a = d.items[i];
         out.push({ kind: 'artist', artistId: a.id, name: a.name,
@@ -978,8 +1043,36 @@
     })();
   }
   /* ===== Playlists do YouTube (recomendado, sem login) ===== */
-  function ytPlaylists() { return store('cafezeira_yt_playlists') || []; }
-  function saveYtPlaylists(l) { store('cafezeira_yt_playlists', (l || []).slice(0, 50)); homeCache = null; }
+  function ytThumb(id) { return 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'; }
+  function ytPlaylists() {
+    var raw = store('cafezeira_yt_playlists') || [], out = [], i, j, pl, tracks, t;
+    for (i = 0; i < raw.length; i++) { pl = raw[i]; tracks = [];
+      var rt = pl.tracks || [];
+      for (j = 0; j < rt.length; j++) { t = rt[j];
+        if (t && t.length !== undefined && typeof t !== 'object' || (t && Object.prototype.toString.call(t) === '[object Array]'))
+          tracks.push({ kind: 'track', videoId: t[0], name: t[1], sub: t[2] || '', artist: t[2] || '',
+            img: ytThumb(t[0]), duration: t[3] || 0 });
+        else if (t) tracks.push(t);
+      }
+      out.push({ kind: 'ytplaylist', ytPlaylistId: pl.ytPlaylistId, name: pl.name, img: pl.img,
+        sub: pl.sub, count: pl.count || tracks.length, tracks: tracks, complete: pl.complete });
+    }
+    return out;
+  }
+  function saveYtPlaylists(l) {
+    /* Compacto: 3000+ faixas sem URL de capa repetida (deriva do id),
+       senao estoura o armazenamento da TV e a playlist some. */
+    var out = [], i, j, pl, tracks;
+    var list = (l || []).slice(0, 50);
+    for (i = 0; i < list.length; i++) { pl = list[i]; tracks = [];
+      var rt = pl.tracks || [];
+      for (j = 0; j < rt.length; j++)
+        tracks.push([rt[j].videoId, rt[j].name, rt[j].sub || rt[j].artist || '', rt[j].duration || 0]);
+      out.push({ ytPlaylistId: pl.ytPlaylistId, name: pl.name, img: pl.img, sub: pl.sub,
+        count: pl.count || tracks.length, complete: pl.complete, tracks: tracks });
+    }
+    store('cafezeira_yt_playlists', out); homeCache = null;
+  }
   function ytPlaylistParse(input) {
     var t = String(input || ''), out = [], seen = {}, m,
       re = /(?:[?&]list=|youtube\.com\/playlist\?list=|music\.youtube\.com\/playlist\?list=)([A-Za-z0-9_-]{12,64})/g;
@@ -988,38 +1081,102 @@
     return out;
   }
   function ytPlaylistFetch(id, cb) {
+    /* Playlist COMPLETA: pagina ate acabar (3000+ nao para em 200).
+       Piped: /playlists + /nextpage/playlists/{id}?nextpage=token.
+       Invidious: ?continuation=token. Fica com o resultado mais
+       completo entre as instancias; registra progresso no Registro. */
+    var best = null, MAXPAGES = 80;
+    function finish(pl) {
+      if (pl && (!best || pl.tracks.length > best.tracks.length)) best = pl;
+      cb(best);
+    }
+    function mkPl(name, img, tracks, complete) {
+      return { kind: 'ytplaylist', ytPlaylistId: id, name: name || 'Playlist do YouTube',
+        img: img || (tracks[0] && tracks[0].img) || '',
+        sub: 'Playlist · YouTube · ' + tracks.length + ' músicas' + (complete ? '' : ' (parcial)'),
+        count: tracks.length, tracks: tracks, complete: !!complete };
+    }
     var pi = 0;
     (function tryPiped() {
       if (pi >= PIPED.length) { tryInv(); return; }
-      xhr(PIPED[pi++] + '/playlists/' + encodeURIComponent(id), function (d) {
-        var rel = (d && d.relatedStreams) || [], tracks = [], i, mm;
+      var base = PIPED[pi++];
+      var tracks = [], name = '', img = '', pages = 0, seenTok = {};
+      function addPage(d) {
+        var rel = (d && d.relatedStreams) || [], i, mm, added = 0;
+        if (d && d.name) name = d.name;
+        if (d && d.thumbnailUrl) img = d.thumbnailUrl;
         for (i = 0; i < rel.length; i++) {
           mm = /[?&]v=([\w-]{11})/.exec(rel[i].url || '');
-          if (mm) tracks.push({ kind: 'track', videoId: mm[1], name: rel[i].title, sub: rel[i].uploaderName || '',
-            artist: rel[i].uploaderName || '', img: rel[i].thumbnail || '', duration: (rel[i].duration || 0) * 1000 });
+          if (mm) { tracks.push({ kind: 'track', videoId: mm[1], name: rel[i].title,
+            sub: rel[i].uploaderName || '', artist: rel[i].uploaderName || '',
+            img: ytThumb(mm[1]), duration: (rel[i].duration || 0) * 1000 }); added++; }
         }
-        if (tracks.length) cb({ kind: 'ytplaylist', ytPlaylistId: id, name: d.name || 'Playlist do YouTube',
-          img: d.thumbnailUrl || (tracks[0] && tracks[0].img) || '', sub: 'Playlist · YouTube · ' + tracks.length + ' músicas',
-          count: tracks.length, tracks: tracks });
-        else tryPiped();
+        return added;
+      }
+      function nextPage(tok, slash) {
+        if (!tok || seenTok[tok] || pages >= MAXPAGES) {
+          if (tracks.length) {
+            var pl = mkPl(name, img, tracks, !tok);
+            if (pl.complete) { finish(pl); return; }
+            if (!best || pl.tracks.length > best.tracks.length) best = pl;
+          }
+          tryPiped(); return;
+        }
+        seenTok[tok] = 1; pages++;
+        var url = base + '/nextpage/playlists/' + encodeURIComponent(id) + (slash ? '/' : '') +
+          '?nextpage=' + encodeURIComponent(tok);
+        xhr(url, function (d) {
+          var added = addPage(d);
+          if (pages % 5 === 0) logEvent('sync', 'Playlist do YouTube: ' + tracks.length + ' músicas puxadas…');
+          if (!added && !(d && d.nextpage)) { nextPage(null); return; }
+          nextPage(d && d.nextpage, slash);
+        }, function () {
+          if (!slash) nextPage(tok, true);
+          else nextPage(null);
+        });
+      }
+      xhr(base + '/playlists/' + encodeURIComponent(id), function (d) {
+        if (!addPage(d) && !(d && d.nextpage)) { tryPiped(); return; }
+        nextPage(d && d.nextpage, false);
       }, tryPiped);
     })();
     function tryInv() {
       invList(function (insts) {
         var ii = 0;
         (function next() {
-          if (ii >= insts.length) { cb(null); return; }
-          xhr(insts[ii++] + '/api/v1/playlists/' + encodeURIComponent(id) + '?region=BR', function (d) {
-            var vids = (d && d.videos) || [], tracks = [], i;
-            for (i = 0; i < vids.length; i++) if (vids[i].videoId)
-              tracks.push({ kind: 'track', videoId: vids[i].videoId, name: vids[i].title, sub: vids[i].author || '',
-                artist: vids[i].author || '', img: vids[i].videoThumbnails && vids[i].videoThumbnails.length ? vids[i].videoThumbnails[0].url : '',
-                duration: (vids[i].lengthSeconds || 0) * 1000 });
-            if (tracks.length) cb({ kind: 'ytplaylist', ytPlaylistId: id, name: d.title || 'Playlist do YouTube',
-              img: d.playlistThumbnail || (tracks[0] && tracks[0].img) || '', sub: 'Playlist · YouTube · ' + tracks.length + ' músicas',
-              count: tracks.length, tracks: tracks });
-            else next();
-          }, next);
+          if (ii >= insts.length) { cb(best); return; }
+          var base = insts[ii++], tracks = [], name = '', img = '', pages = 0, seenTok = {};
+          function addPage(d) {
+            var vids = (d && d.videos) || [], i, added = 0;
+            if (d && d.title) name = d.title;
+            if (d && d.playlistThumbnail) img = d.playlistThumbnail;
+            for (i = 0; i < vids.length; i++) if (vids[i].videoId) {
+              tracks.push({ kind: 'track', videoId: vids[i].videoId, name: vids[i].title,
+                sub: vids[i].author || '', artist: vids[i].author || '',
+                img: ytThumb(vids[i].videoId), duration: (vids[i].lengthSeconds || 0) * 1000 }); added++;
+            }
+            return added;
+          }
+          function page(tok) {
+            if ((pages && !tok) || (tok && seenTok[tok]) || pages >= MAXPAGES) {
+              if (tracks.length) {
+                var pl = mkPl(name, img, tracks, !tok);
+                if (pl.complete) { finish(pl); return; }
+                if (!best || pl.tracks.length > best.tracks.length) best = pl;
+              }
+              next(); return;
+            }
+            if (tok) seenTok[tok] = 1;
+            pages++;
+            xhr(base + '/api/v1/playlists/' + encodeURIComponent(id) + '?region=BR' +
+              (tok ? '&continuation=' + encodeURIComponent(tok) : ''), function (d) {
+              var added = addPage(d);
+              if (pages % 5 === 0) logEvent('sync', 'Playlist do YouTube: ' + tracks.length + ' músicas puxadas…');
+              if (!added && !(d && d.continuation)) { page(null); return; }
+              page(d && d.continuation);
+            }, function () { page(null); });
+          }
+          page('');
         })();
       });
     }
@@ -1032,7 +1189,7 @@
         if (pl) {
           var list = ytPlaylists().filter(function (x) { return x.ytPlaylistId !== pl.ytPlaylistId; });
           list.unshift(pl); saveYtPlaylists(list); added++;
-          logEvent('sync', 'Playlist do YouTube puxada: ' + pl.name + ' (' + pl.count + ' músicas)');
+          logEvent('sync', 'Playlist do YouTube puxada COMPLETA: ' + pl.name + ' (' + pl.count + ' músicas' + (pl.complete ? '' : ', parcial - instancia cortou') + ')');
         }
         next();
       });
@@ -1516,7 +1673,8 @@
         shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
         shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
         shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
-        shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
+        shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists') +
+        shelfHtml('Artistas seguidos', c.artists, 'sp-followed');
     }
     var pubHtml = shelfHtml('Suas playlists do YouTube ★ recomendado', ytPlaylists(), 'yt-pl') + ytPlaylistsPopularHtml() +
       shelfHtml('Playlists públicas do Spotify · sem Premium', publicPlaylists(), 'sp-public');
@@ -1594,13 +1752,41 @@
     syncIfStale(); fetchYtPlaylistsPopular();
   }
 
+  var trackListState = null;
+  function trackRowsHtml(items, listId, from, to) {
+    var h = '', i;
+    for (i = from; i < to && i < items.length; i++) h += rowHtml(items[i], i, listId);
+    return h;
+  }
   function renderTrackList(title, items, listId, sub) {
     stopPoll(); backFn = function () { go('library'); };
     lists[listId] = items;
+    /* Lista gigante (3000+): renderiza em blocos p/ nao travar a TV;
+       a fila de reproducao tem TODAS as faixas mesmo assim. */
+    var shown = Math.min(items.length, 250);
+    trackListState = { title: title, items: items, listId: listId, sub: sub, shown: shown };
     var h = '<div class="greet">' + esc(title) + '</div><div class="greet-sub">' + items.length +
-      ' faixas · ' + esc(sub || 'toca pelo equivalente no YouTube, sem DRM') + '</div><div class="tlist">', i;
-    for (i = 0; i < items.length; i++) h += rowHtml(items[i], i, listId);
-    page.innerHTML = h + '</div>'; page.scrollTop = 0; focusFirst('.trow');
+      ' faixas · ' + esc(sub || 'toca pelo equivalente no YouTube, sem DRM') + '</div><div class="tlist" id="tlist">' +
+      trackRowsHtml(items, listId, 0, shown) + '</div>';
+    if (shown < items.length)
+      h += '<div class="setrow foc" data-act="track-more" id="track-more"><div class="t">Mostrar mais faixas</div>' +
+        '<div class="s">Mostrando ' + shown + ' de ' + items.length + ' · a fila já tem todas</div></div>';
+    page.innerHTML = h; page.scrollTop = 0; focusFirst('.trow');
+  }
+  function trackMore() {
+    var st = trackListState; if (!st) return;
+    var from = st.shown, to = Math.min(st.items.length, from + 250);
+    st.shown = to;
+    var tl = document.getElementById('tlist');
+    if (tl) tl.insertAdjacentHTML('beforeend', trackRowsHtml(st.items, st.listId, from, to));
+    var btn = document.getElementById('track-more');
+    if (btn) {
+      if (to >= st.items.length) btn.parentNode.removeChild(btn);
+      else btn.innerHTML = '<div class="t">Mostrar mais faixas</div><div class="s">Mostrando ' + to +
+        ' de ' + st.items.length + ' · a fila já tem todas</div>';
+    }
+    var rows = document.querySelectorAll('.trow');
+    if (rows[from]) setFocus(rows[from]);
   }
   function ytFallbackList(title, query) {
     /* Sem API do Spotify: acha o equivalente no YouTube pelo nome. */
@@ -1640,8 +1826,12 @@
     var items = [];
     function pageFetch(offset) {
       spApi('/playlists/' + pl.playlistId + '/tracks?limit=100&offset=' + offset, function (d) {
-        items = items.concat(spTracks(d.items, true));
-        if (d.next && items.length < 300) pageFetch(offset + 100);
+        var got = d.items || [];
+        items = items.concat(spTracks(got, true));
+        var el = page.querySelector('.loading');
+        if (el && (d.next || items.length < (d.total || 0)))
+          el.textContent = 'Puxando TODAS as faixas do Spotify… ' + items.length + (d.total ? ' de ' + d.total : '');
+        if (got.length && (d.next || items.length < (d.total || 0))) pageFetch(offset + got.length);
         else renderTrackList(pl.name, items, 'pl-' + pl.playlistId);
       }, function () {
         if (spBlocked()) { openPlaylist({ kind: 'playlist', public: true, playlistId: pl.playlistId, name: pl.name }); return; }
@@ -1666,14 +1856,19 @@
     }
     page.innerHTML = '<div class="greet">' + esc(al.name) + '</div><div class="loading">Carregando faixas…</div>';
     focusFirst('.tab.active');
-    spApi('/albums/' + al.albumId + '/tracks?limit=50', function (d) {
-      var items = spTracks(d.items, false), i;
-      for (i = 0; i < items.length; i++) { if (!items[i].img) items[i].img = al.img; if (!items[i].album) items[i].album = al.name; }
-      renderTrackList(al.name, items, 'al-' + al.albumId);
-    }, function () {
+    var alItems = [];
+    (function alPage(offset) {
+      spApi('/albums/' + al.albumId + '/tracks?limit=50&offset=' + offset, function (d) {
+        var got = d.items || [], i;
+        alItems = alItems.concat(spTracks(got, false));
+        if (got.length && (d.next || alItems.length < (d.total || 0))) { alPage(offset + got.length); return; }
+        for (i = 0; i < alItems.length; i++) { if (!alItems[i].img) alItems[i].img = al.img; if (!alItems[i].album) alItems[i].album = al.name; }
+        renderTrackList(al.name, alItems, 'al-' + al.albumId);
+      }, function () {
       if (spBlocked()) { openAlbum({ kind: 'album', public: true, albumId: al.albumId, name: al.name }); return; }
-      page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>';
-    });
+        page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>';
+      });
+    })(0);
   }
   function openArtist(ar) {
     if (spBlocked()) { ytFallbackList(ar.name, ar.name + ' official audio'); return; }
@@ -2589,6 +2784,12 @@
     else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
     else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
     else if (a === 'sync-now') { autoPullAllPlaylists('manual'); }
+    else if (a === 'track-more') trackMore();
+    else if (a === 'shelf-all') {
+      var sl = lists[el.getAttribute('data-list')] || [], stitle = id || 'Tudo';
+      if (sl.length && sl[0].kind === 'track') renderTrackList(stitle, sl, el.getAttribute('data-list'));
+      else renderCardGrid(stitle, sl, el.getAttribute('data-list'));
+    }
     else if (a === 'update-now') { applyUpdate(); }
     else if (a === 'update-check') { updateMsg = 'Procurando atualização…'; renderSettings(); checkUpdate(true); }
     else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); }

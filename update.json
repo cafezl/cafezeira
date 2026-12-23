@@ -1,11 +1,11 @@
 {
-  "version": "0.19.0",
+  "version": "0.20.0",
   "released": "2026-12-23",
-  "notes": "Login puxa playlists automaticamente: Spotify (API quando liberada) + publicas salvas + YouTube salvas/populares, tudo junto. Sem Premium do dono, privadas/curtidas do Spotify seguem bloqueadas pela API; YouTube sem login puxa salvas/populares. Capa/hero fundo preto OLED, imagem contida sem esticar. Cartoes Smart Hub agora PNG 640x360 preto (SVG nao aparecia): instalar o .wgt v0.19.0 uma vez pelo PC p/ cartoes/icone; depois atualiza sozinho.",
+  "notes": "Spotify puxa TUDO sozinho: playlists, curtidas, albuns, artistas seguidos e top (paginando, sem teto de 200/12); prateleiras com Ver tudo (N). Playlist do Spotify abre completa. YouTube: playlist COMPLETA paginando ate acabar (3000+ nao para em 200), guardada compacta na TV e lista em blocos de 250 com fila inteira. Se a API do Spotify bloquear sem Premium do dono (403), privada/curtida nao vem e o Registro avisa.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "f86f2233b3b91051e239dd7723ec1bf134b5a801645f671fdf560f87f9364a78",
-  "cssSha256": "d7032c1328e961577c699ad9c79058e91cb03bf9203ee796afcacb01f9b4e437",
+  "codeSha256": "5db5b619be95e34f54ab3109d04867eec566f5804965f425d4dce187f8596599",
+  "cssSha256": "eee8a1078bce1ccde0a8b0be629e59e29db6b173054cfaa7fa70d0e6a1e39853",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"
