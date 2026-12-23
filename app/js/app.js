@@ -1,5 +1,12 @@
-/* Cafezeira Tizen v0.30.0
-   v0.30.0: ICONE da barra da TV = foto do Spotify enviada pelo
+/* Cafezeira Tizen v0.31.0
+   v0.31.0: Racionais 'To Ouvindo Alguem Me Chamar' pulava sem tocar.
+   MP4 PROGRESSIVO (itag18, nao fragmentado) primeiro - o AAC
+   adaptativo vem fragmentado (DASH/moof) e a TV 2017 nao toca no
+   <audio> comum. Rotacao de candidatos: falhou 2 formatos de um
+   video, tenta OUTRO upload da mesma musica antes de pular a faixa.
+   Prazos maiores: resolver 45s, sem dado 15s, buffer 30s, ate 6
+   tentativas - nao pula rapido. OTA puro, sem pacote/icone.
+   v0.30.0:    v0.30.0: ICONE da barra da TV = foto do Spotify enviada pelo
    Uriel (logo verde no preto), 512x423 contido sem esticar em
    fundo preto. Icone so troca instalando o pacote completo pelo
    CMD uma vez (auto-update nao troca icone/config).
@@ -191,7 +198,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.30.0';
+  var APP_VERSION = '0.31.0';
   /* Capa do Spotify: foto EXATA enviada pelo Uriel em 2026-12-23,
      embutida (base64) p/ ir no auto-update e no pacote, sem depender
      de hospedar binario. Fundo preto, contida, sem esticar. */
@@ -1535,8 +1542,10 @@
   var PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks',
     'https://pipedapi.adminforge.de', 'https://api.piped.yt',
     'https://pipedapi.syncpundit.io', 'https://piped-api.garudalinux.org',
-    'https://pipedapi.reallyaweso.me', 'https://pipedapi.ducks.party'];
-  var INV_FIXED = ['https://yt.chocolatemoo53.com', 'https://inv.nadeko.net',
+    'https://pipedapi.reallyaweso.me', 'https://pipedapi.ducks.party',
+    'https://pipedapi.darkness.services', 'https://pipedapi.drgns.space',
+    'https://pipedapi.leptons.xyz', 'https://pipedapi.orangenet.cc'];
+  var INV_FIXED = ['https://yt.chocolatemoo53.com', 'https://invidious.f5.si', 'https://inv.nadeko.net',
     'https://invidious.nerdvpn.de', 'https://invidious.tiekoetter.com', 'https://yewtu.be'];
   var hostBadUntil = {};
   function hostOk(h) { return !hostBadUntil[h] || hostBadUntil[h] < Date.now(); }
@@ -1616,6 +1625,8 @@
     var clients = {
       ANDROID_VR: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', hl: 'pt', gl: 'BR' },
       IOS: { clientName: 'IOS', clientVersion: '19.09.3', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '17.5.1.21F90', hl: 'pt', gl: 'BR' },
+      ANDROID: { clientName: 'ANDROID', clientVersion: '19.44.38', osName: 'Android', osVersion: '11', androidSdkVersion: 30, hl: 'pt', gl: 'BR' },
+      TVHTML5: { clientName: 'TVHTML5', clientVersion: '7.20240724.13.00', hl: 'pt', gl: 'BR' },
       WEB: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'pt', gl: 'BR' }
     };
     return { context: { client: clients[client] || clients.WEB } };
@@ -1707,24 +1718,26 @@
     if (!hostOk(base) || (exclude && exclude[base + (local ? '|local' : '|direct')])) { fin(null); return; }
     xhrT('GET', base + '/api/v1/videos/' + videoId + '?region=BR' + (local ? '&local=true' : ''),
       null, null, 8000, function (d) {
-        var a = pickAac((d && d.adaptiveFormats) || [], function (f) {
+        /* PROGRESSIVO primeiro: mp4 comum (itag18) que a TV 2017 toca.
+           O adaptativo AAC vem fragmentado DASH e sai mudo/erro nela.
+           Se o progressivo falhar, ele e excluido e o retry pega AAC. */
+        var a = pickAac((d && d.formatStreams) || [], function (f) {
+          if (exclude && exclude[base + '|itag' + f.itag]) return null;
+          return f.url && (f.type || '').indexOf('video/mp4') === 0 ?
+            { url: f.url, bitrate: 96000, progressive: true, itag: String(f.itag || '') } : null;
+        });
+        if (!a) a = pickAac((d && d.adaptiveFormats) || [], function (f) {
           if (exclude && exclude[base + '|itag' + f.itag]) return null;
           return f.url && (f.type || '').indexOf('audio/mp4') === 0 ?
             { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0, itag: String(f.itag || '') } : null;
         });
-        if (!a) { /* ultimo recurso: mp4 progressivo (audio+video) */
-          a = pickAac((d && d.formatStreams) || [], function (f) {
-            return f.url && (f.type || '').indexOf('video/mp4') === 0 ?
-              { url: f.url, bitrate: 96000, progressive: true, itag: String(f.itag || '') } : null;
-          });
-        }
         if (a) {
           a.videoUrl = pickVideo((d && d.adaptiveFormats) || [], function (f) {
             var m = /(\d+)x(\d+)/.exec(f.resolution || f.size || '');
             return f.url && (f.type || '').indexOf('video/mp4') === 0 && (f.type || '').indexOf('avc1') >= 0 ?
               { url: f.url, height: m ? +m[2] : 0 } : null;
           });
-          a.host = base + (local ? '|local' : '|direct'); a.source = 'invidious' + (local ? ' (proxy)' : '');
+          a.host = base + (local ? '|local' : '|direct'); a.source = 'invidious' + (local ? ' (proxy)' : '') + (a.progressive ? ' progressivo' : ' AAC');
         } else hostBad(base);
         fin(a || null);
       }, function () { hostBad(base); fin(null); });
@@ -1732,7 +1745,12 @@
   function streamPiped(base, videoId, fin, exclude) {
     if (!hostOk(base) || (exclude && exclude[base])) { fin(null); return; }
     xhrT('GET', base + '/streams/' + videoId, null, null, 8000, function (d) {
-      var a = pickAac((d && d.audioStreams) || [], function (st) {
+      var a = pickAac((d && d.videoStreams) || [], function (st) {
+        if (exclude && exclude[base + '|itag' + st.itag]) return null;
+        return st.url && st.videoOnly === false && /mp4/i.test(st.mimeType || st.format || '') ?
+          { url: st.url, bitrate: 96000, progressive: true, itag: String(st.itag || '') } : null;
+      });
+      if (!a) a = pickAac((d && d.audioStreams) || [], function (st) {
         var mt = st.mimeType || '';
         if (exclude && exclude[base + '|itag' + st.itag]) return null;
         return st.url && (mt.indexOf('audio/mp4') === 0 || st.format === 'M4A') ?
@@ -1744,7 +1762,7 @@
           return st.url && st.videoOnly !== false && /mp4/i.test(st.mimeType || st.format || '') ?
             { url: st.url, height: h } : null;
         });
-        a.host = base; a.source = 'piped';
+        a.host = base; a.source = 'piped' + (a.progressive ? ' progressivo' : ' AAC');
       } else hostBad(base);
       fin(a || null);
     }, function () { hostBad(base); fin(null); });
@@ -1756,13 +1774,18 @@
     body.playbackContext = { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } };
     body.contentCheckOk = true; body.racyCheckOk = true;
     innertube('player', body, 8000, function (d) {
-      var fmts = (d && d.streamingData && d.streamingData.adaptiveFormats) || [];
-      var a = pickAac(fmts, function (f) {
+      var sd = (d && d.streamingData) || {};
+      var a = pickAac(sd.formats || [], function (f) {
+        if (exclude && exclude[key + '|itag' + f.itag]) return null;
+        return f.url && (f.mimeType || '').indexOf('video/mp4') === 0 ?
+          { url: f.url, bitrate: 96000, progressive: true, itag: String(f.itag || '') } : null;
+      });
+      if (!a) a = pickAac(sd.adaptiveFormats || [], function (f) {
         if (exclude && exclude[key + '|itag' + f.itag]) return null;
         return f.url && (f.mimeType || '').indexOf('audio/mp4') === 0 ?
           { url: f.url, bitrate: f.bitrate || f.averageBitrate || 0, itag: String(f.itag || '') } : null;
       });
-      if (a) { a.host = key; a.source = 'youtube direto'; a.videoUrl = ''; }
+      if (a) { a.host = key; a.source = 'youtube direto' + (a.progressive ? ' progressivo' : ' AAC'); a.videoUrl = ''; }
       fin(a || null);
     }, function () { fin(null); });
   }
@@ -1774,13 +1797,16 @@
        TV recebe 403. Innertube e demais instancias sao reserva. */
     var preferred = [], fallback = [], i;
     preferred.push(function (fin) { streamInv(INV_FIXED[0], videoId, true, fin, exclude); });
-    preferred.push(function (fin) { streamPiped(PIPED[0], videoId, fin, exclude); });
+    preferred.push(function (fin) { streamInv(INV_FIXED[1], videoId, true, fin, exclude); });
+    fallback.push(function (fin) { streamPiped(PIPED[0], videoId, fin, exclude); });
+    fallback.push(function (fin) { streamInnertube('ANDROID', videoId, fin, exclude); });
+    fallback.push(function (fin) { streamInnertube('TVHTML5', videoId, fin, exclude); });
     fallback.push(function (fin) { streamInnertube('ANDROID_VR', videoId, fin, exclude); });
     fallback.push(function (fin) { streamInnertube('IOS', videoId, fin, exclude); });
     for (i = 1; i < PIPED.length; i++) (function (b) {
       fallback.push(function (fin) { streamPiped(b, videoId, fin, exclude); });
     })(PIPED[i]);
-    for (i = 1; i < INV_FIXED.length; i++) (function (b) {
+    for (i = 2; i < INV_FIXED.length; i++) (function (b) {
       fallback.push(function (fin) { streamInv(b, videoId, true, fin, exclude); });
     })(INV_FIXED[i]);
     raceDelayed(preferred, fallback, 2500, cb);
@@ -1798,8 +1824,8 @@
     for (i = 0; i < cands.length; i++) scored.push({ c: cands[i], s: scoreCand(cands[i], item) });
     scored.sort(function (x, y) { return y.s - x.s; });
     var seen = {}, top = [];
-    for (i = 0; i < scored.length && top.length < 3; i++)
-      if (!seen[scored[i].c.videoId]) { seen[scored[i].c.videoId] = 1; top.push(scored[i].c); }
+    for (i = 0; i < scored.length && top.length < 6; i++)
+      if (!seen[scored[i].c.videoId] && !(exclude && exclude['vid|' + scored[i].c.videoId])) { seen[scored[i].c.videoId] = 1; top.push(scored[i].c); }
     if (!top.length) { cb(null); return; }
     var idx = 0;
     (function next() {
@@ -2098,6 +2124,7 @@
       cb(st);
     }
     var cachedId = item.videoId || (item.spotifyId && cache[item.spotifyId]);
+    if (cachedId && exclude && exclude['vid|' + cachedId]) cachedId = null;
     if (cachedId) {
       ytStreamById(cachedId, exclude, function (st) {
         if (st) { st.videoId = cachedId; st.title = item.name; done(st); return; }
@@ -3946,15 +3973,24 @@
     it._exclude = it._exclude || {};
     if (it._host) {
       it._exclude[it._host + (it._itag ? '|itag' + it._itag : '')] = 1;
-      if (it._emptyTries >= 3) it._exclude[it._host] = 1; /* 3a vez: host inteiro fora */
+      if (it._emptyTries >= 4) it._exclude[it._host] = 1;
+    }
+    /* 2 formatos do mesmo video sem som: outro UPLOAD da mesma musica */
+    it._vidTries = it._vidTries || {};
+    if (it.videoId) {
+      it._vidTries[it.videoId] = (it._vidTries[it.videoId] || 0) + 1;
+      if (it._vidTries[it.videoId] >= 2) {
+        it._exclude['vid|' + it.videoId] = 1;
+        logEvent('player', 'Trocando de upload: ' + it.name + ' (video ' + it.videoId + ' nao tocou)');
+      }
     }
     it._noCanvas = true;
     logEvent('erro', 'Sem som em ' + it.name + ': ' + reason + ' · fonte ' +
       (it._source || it._host || '?') + (it._itag ? ' itag' + it._itag : '') +
       ' · troca ' + it._emptyTries + ' de fonte/formato');
-    if (it._emptyTries > 3) {
+    if (it._emptyTries > 5) {
       var tries = it._emptyTries;
-      it._emptyTries = 0; it._exclude = null; it._noCanvas = false;
+      it._emptyTries = 0; it._exclude = null; it._vidTries = null; it._noCanvas = false;
       skipBroken(it, tries + ' fontes/formato sem som · ' + reason);
       return;
     }
@@ -4004,7 +4040,7 @@
       }
       /* Buffer chegando (faixa longa tipo Racionais 11min): espera ate
          12s. Sem dado nenhum: troca de fonte em 5s. Nunca parado. */
-      var limit = (buf > lastBuf + 0.5 || audio.readyState >= 2) ? 12000 : 5000;
+      var limit = (buf > lastBuf + 0.5 || audio.readyState >= 2) ? 30000 : 15000;
       if (buf > lastBuf) lastBuf = buf;
       if (waited < limit) return;
       failPlayback(it, attempt, 'nao avancou em ' + Math.round(limit / 1000) + 's · ' + audioErrText());
@@ -4014,7 +4050,7 @@
     current = it; queue = list || [it]; qIdx = idx || 0; lyricsText = ''; lyricsLines = [];
     if (resolveWatch) { clearTimeout(resolveWatch); resolveWatch = null; }
     if (!isRetry && !fromSkip) badTracks = {}; /* play manual: tenta tudo de novo */
-    if (!isRetry) { it._emptyTries = 0; it._exclude = null; it._noCanvas = false; }
+    if (!isRetry) { it._emptyTries = 0; it._exclude = null; it._vidTries = null; it._noCanvas = false; }
     var stt = stats(); stt.plays = (stt.plays || 0) + 1; store('cafezeira_stats', stt);
     setBackdrop(it); stopCanvas(); audio.volume = prefs().volume;
     var r = recents().filter(function (x) { return keyOf(x) !== keyOf(it); });
@@ -4047,10 +4083,10 @@
       renderNow(); return;
     }
     resolving = true; playing = false; updateMini(); go('now');
-    /* Prazo p/ achar fonte: passou de 18s resolvendo, pula sozinha. */
+    /* Prazo p/ achar fonte: 45s (faixa longa/proxy lento nao pula rapido) */
     resolveWatch = setTimeout(function () {
-      if (current === it && resolving) skipBroken(it, 'demorou mais de 18s p/ achar fonte tocavel');
-    }, 18000);
+      if (current === it && resolving) skipBroken(it, 'demorou mais de 45s p/ achar fonte tocavel');
+    }, 45000);
     var startResolve = function () {
       resolveTrack(it, function (res) {
         if (current !== it) return;
