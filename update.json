@@ -1,11 +1,11 @@
 {
-  "version": "0.15.0",
+  "version": "0.16.0",
   "released": "2026-12-23",
-  "notes": "Referencia Spotify TV: topo Inicio/Buscar/Biblioteca, Sua Biblioteca a esquerda, hero grande, grade com Musicas em alta, Artistas populares, Paradas Top Brasil e browse colorido por genero, letra grande padrao. Feito pra TV/controle, com Registro visivel, avancar/voltar 10s e conectar Spotify direto pelo QR.",
+  "notes": "Interface menor e mais facil de enxergar e mexer, referencia Spotify TV: biblioteca estreita, capas menores e mais itens na tela. Foco nao some mais: navegacao por geometria com limites, memoria de foco apos carregar e rolagem que mostra o item focado inteiro.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "db82dc258951c200c390f6753516fd288eaba9fcf6bb9979ea4b663e6bc0254c",
-  "cssSha256": "22237cd72df6000380e8b26cc6fc0aba2b7e50f1ad791db6ede56f6297e93b47",
+  "codeSha256": "dda204c9b2adfaadea36c9e1fbd9bbb30b233642e098ef068e55b84c95475993",
+  "cssSha256": "587b5ca5e8c01b2cec97aba820a69af465aa7c20fdcce78c489e9562ce706c22",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

@@ -437,3 +437,214 @@ body.theme-cafezitos .welcome-hero{border-color:rgba(255,209,102,.55)}
 #np-panel.lyric-big{font-size:44px;line-height:1.55}
 #np-panel.lyric-big .lyr.cur{font-size:52px}
 .lyr.cur{font-size:42px}
+
+/* v0.16.0 interface menor, facil de enxergar e mexer (Spotify TV):
+   densidade compacta, mais itens na tela, foco sem zoom que corta. */
+#topbar{top:12px}
+#tabs{padding:6px 8px}
+.tab{padding:10px 24px;font-size:22px}
+#syncbadge{top:22px;right:48px;font-size:19px}
+#clock{top:10px;right:48px;font-size:20px}
+#page{top:88px;height:992px;padding-bottom:130px}
+.greet{font-size:38px;margin:16px 56px 4px}
+.greet-sub{font-size:21px;margin:0 56px 12px}
+.shelf{margin:16px 0 4px}
+.shelf-title{font-size:28px;margin:0 56px 10px}
+.row{padding:10px 56px 16px}
+.card{width:196px;margin-right:18px;padding:8px;border-radius:16px}
+.cover,.cover img{width:180px;height:180px;border-radius:12px}
+.cover .note{top:56px;width:180px;font-size:64px}
+.card-name{font-size:21px;margin-top:9px}
+.card-sub{font-size:18px;margin-top:2px}
+.grid{padding:8px 56px}
+.empty{font-size:22px;margin:40px 56px}
+.loading{font-size:22px;margin:28px 56px}
+.skel{width:196px;margin-right:18px;padding:8px}
+.skel-cover{width:180px;height:180px}
+.skel-line{height:18px;margin-top:10px;width:150px}
+.skel-line.short{width:100px}
+.shimmer{width:180px;height:180px;margin-right:18px}
+.shortcut{width:340px;margin-right:18px;padding:24px;border-radius:18px}
+.sc-ico{font-size:44px;margin-bottom:12px}
+.hero{margin:14px 56px 6px;height:220px;border-radius:20px}
+.hero-img{height:220px;width:420px}
+.hero-txt{left:40px;top:38px;width:1150px}
+.hero-k{font-size:21px}
+.hero-t{font-size:44px;margin-top:10px}
+.hero-s{font-size:23px;margin-top:8px}
+.notice{margin:14px 56px;padding:15px 22px;font-size:22px;border-radius:14px}
+.side-lib{left:28px;top:12px;width:340px;padding:18px 16px;border-radius:18px}
+.side-head{margin-bottom:12px}
+.side-title{font-size:26px}
+.side-plus{width:44px;height:44px;line-height:40px;font-size:30px}
+.side-chips{margin-bottom:12px}
+.side-chip{padding:8px 14px;font-size:19px;margin-right:6px}
+.side-row{padding:8px;min-height:68px;margin-bottom:2px;border-radius:12px}
+.side-img{width:52px;height:52px;border-radius:8px}
+.side-ph,.side-liked{line-height:52px;font-size:24px}
+.side-main{margin-left:12px;width:232px}
+.side-name{font-size:21px}
+.side-main small{font-size:17px;margin-top:2px}
+.side-empty{font-size:20px;padding:12px 8px}
+.side-connect{margin-top:12px;padding:14px 8px;font-size:22px}
+.main-col{margin-left:392px}
+.main-col .greet,.main-col .greet-sub{margin-left:28px}
+.main-col .shelf-title{margin-left:28px}
+.main-col .row{padding-left:28px;padding-right:28px}
+.main-col .connectrow{margin:0 28px}
+.main-col .welcome-bottom{margin:18px 28px 6px}
+.main-col .welcome-bottom .logpanel{width:820px}
+.main-col .welcome-bottom .welcome-skip{width:560px;min-height:150px}
+.main-col .logpanel{margin-left:28px;margin-right:28px}
+.main-col .notice,.main-col .loading{margin-left:28px;margin-right:28px}
+.main-col .setrow{margin-left:28px;margin-right:28px}
+.tv-hero{margin:12px 28px 8px;height:208px;border-radius:20px}
+.tv-hero-img{width:520px;height:208px}
+.tv-hero-txt{left:38px;top:34px;width:840px}
+.tv-hero-t{font-size:44px;margin-top:10px}
+.tv-hero-s{font-size:23px;margin-top:10px}
+.browse-grid{margin:0 28px}
+.browse-tile{width:262px;height:132px;border-radius:16px;margin:0 16px 16px 0;padding:20px;font-size:28px}
+.chart-grid{margin:0 28px}
+.chart-row{width:700px;padding:10px 14px;min-height:80px;margin:0 14px 6px 0;border-radius:12px}
+.chart-num{width:44px;font-size:30px;line-height:56px}
+.chart-row .tmain{width:520px}
+.connectrow{margin:0 56px}
+.connectcard{width:460px;min-height:262px;margin-right:18px;padding:26px;border-radius:20px}
+.main-col .connectcard{width:452px;min-height:262px;padding:26px}
+.cc-badge{width:72px;height:72px;line-height:72px;font-size:36px;margin-bottom:16px;border-width:3px}
+.cc-badge-sp .cc-wave{width:42px;margin-top:22px}
+.cc-badge-sp .w2{width:34px;margin-top:7px}
+.cc-badge-sp .w3{width:25px;margin-top:7px}
+.cc-t{font-size:32px}
+.main-col .cc-t{font-size:32px}
+.cc-s{font-size:21px;min-height:86px;margin-top:8px}
+.cc-btn{margin-top:12px;padding:12px 28px;font-size:22px}
+.welcome-hero{margin:14px 56px 18px;padding:26px 36px;border-radius:22px}
+.welcome-logo{width:150px;height:150px;border-width:5px}
+.wl-cup{font-size:76px;line-height:140px}
+.wl-note{right:12px;top:12px;width:44px;height:44px;line-height:44px;font-size:27px}
+.welcome-txt{margin-left:36px;width:1500px}
+.welcome-k{font-size:20px;letter-spacing:3px}
+.welcome-t{font-size:54px;margin-top:8px}
+.welcome-s{font-size:24px;margin-top:10px;width:1380px}
+.welcome-status{margin-top:16px;padding:11px 22px;font-size:22px}
+.status-dot{width:14px;height:14px;margin-right:11px}
+.welcome-bottom{margin:18px 56px 6px}
+.welcome-bottom .logpanel{width:1050px}
+.welcome-bottom .welcome-skip{width:690px;min-height:150px}
+.logpanel{margin:14px 56px;padding:16px 22px;border-radius:16px}
+.logpanel-t{font-size:23px;margin-bottom:8px}
+.logpanel-full{margin:14px 56px 18px}
+.logrow{font-size:20px;padding:5px 0}
+.logt{margin-right:14px}
+.logk{min-width:78px;padding:1px 10px;margin-right:14px;font-size:17px}
+.tlist{margin:8px 56px 110px}
+.trow{padding:10px 18px;min-height:78px;border-radius:13px}
+.tnum{width:48px;font-size:21px;line-height:56px}
+.timg{width:56px;height:56px;border-radius:8px}
+.timg.ph{line-height:56px;font-size:27px}
+.tmain{margin-left:18px;width:1420px}
+.tname{font-size:24px}
+.tmain small{font-size:19px;margin-top:3px}
+.tdur{font-size:21px;line-height:56px}
+.setrow{margin:0 56px 10px;padding:18px 26px;border-radius:15px}
+.setrow .t{font-size:24px}
+.setrow .s{font-size:20px;margin-top:3px}
+.setrow .v{font-size:21px}
+.about{margin:14px 56px;font-size:23px;width:1500px}
+#modes{margin:16px 56px 0}
+.mode{padding:10px 24px;font-size:22px;margin-right:10px}
+#search-box{margin:20px 56px;padding:16px 24px;font-size:26px;min-height:66px;width:760px;border-radius:14px}
+#search-box.wide-box{width:1500px}
+#kbd{margin:8px 56px;width:800px}
+#kbd.kbd-wide{width:1500px}
+.key{width:68px;height:56px;line-height:56px;font-size:24px;margin:0 7px 8px 0;border-radius:10px}
+.key.wide{width:148px}
+#search-results{top:146px;left:920px;width:920px}
+.srow{padding:11px 18px;font-size:21px;border-radius:12px}
+.srow small{font-size:17px}
+.segmented{margin:14px 56px 12px;border-radius:15px}
+.seg{padding:13px 0;font-size:23px;border-radius:12px}
+.extgrid{padding:6px 56px}
+.extcard{width:858px;padding:22px 26px;margin:0 18px 18px 0;min-height:238px;border-radius:18px}
+.ext-icon{width:72px;height:72px;border-radius:16px;line-height:72px;font-size:37px}
+.ext-meta{margin-left:18px;width:540px}
+.ext-name{font-size:29px}
+.ext-author{font-size:20px;margin-top:4px}
+.toggle{width:80px;height:46px;margin-top:12px}
+.toggle span{top:5px;left:5px;width:36px;height:36px}
+.toggle.on span{left:39px}
+.ext-status{font-size:20px;margin-top:16px}
+.ext-desc{font-size:21px;margin-top:9px;min-height:84px}
+.tags span{padding:5px 13px;font-size:18px;margin:0 6px 6px 0}
+.ext-search{margin:0 56px 16px;padding:16px 24px;font-size:23px;border-radius:14px}
+.ext-about{margin:4px 56px 20px;width:1700px}
+.ext-about-t{font-size:28px;margin-bottom:9px}
+.ext-about p{font-size:22px}
+.ext-how{font-size:23px;margin-top:13px;padding:8px 15px}
+.ext-sec{font-size:28px;margin:20px 56px 6px}
+.ext-sec-sub{font-size:21px;margin:0 56px 15px}
+.ext-actions{margin:8px 56px 44px}
+.ext-action{padding:18px 27px;font-size:23px;margin-right:17px;border-radius:14px}
+.ext-btn{padding:11px 24px;font-size:21px;margin-top:11px}
+.pair{margin:22px 56px}
+.pair-info{margin-left:44px;width:1180px;font-size:27px}
+.pair-info p{margin-bottom:17px}
+.pair-info .dim{font-size:21px}
+.pair-code{font-size:72px;letter-spacing:11px;margin-bottom:18px}
+.pair-wait{font-size:22px;margin-top:22px}
+.pair-info .logpanel{width:1020px}
+.themegrid{padding:8px 56px}
+.themecard{width:858px;padding:22px;margin:0 18px 18px 0;border-radius:20px}
+.theme-prev{height:220px;border-radius:15px;padding:26px}
+.tp-tab{width:340px;height:36px;margin-bottom:28px}
+.tp-cover{width:128px;height:128px;border-radius:13px;margin:0 11px}
+.theme-name{font-size:31px;margin-top:18px}
+.theme-desc{font-size:21px;margin-top:5px}
+#np{top:-88px}
+#np-left{left:80px;top:140px;width:480px}
+#np-cover{width:320px;height:320px;border-radius:20px}
+#np-cover img{width:320px;height:320px}
+#np-cover .note{top:112px;width:320px;font-size:104px}
+#np-title{font-size:33px;margin-top:26px}
+#np-artist{font-size:24px;margin-top:6px}
+#np-album{font-size:20px}
+#np-transport{margin-top:28px}
+.tbtn{width:80px;height:80px;line-height:80px;font-size:31px;margin:0 10px}
+.tbtn.main{width:100px;height:100px;line-height:100px;font-size:41px}
+.tbtn.small{width:64px;height:64px;line-height:64px;font-size:26px}
+.tbtn.seekbtn{width:88px;height:88px;padding-top:16px}
+.seek-ico{font-size:33px;line-height:35px}
+.seek-num{font-size:20px;line-height:23px}
+#np-seek{margin:26px 24px 0}
+#np-times{margin:10px 24px 0;font-size:18px}
+#np-right{left:640px;top:124px;width:1180px;height:880px}
+#np-tools{margin-bottom:15px}
+.tool{padding:11px 21px;font-size:21px;margin-left:9px}
+#np-panel{font-size:29px;height:760px}
+#np-panel .dim{font-size:21px}
+#np-panel.lyric-big{font-size:36px}
+#np-panel.lyric-big .lyr.cur{font-size:43px}
+.lyr.cur{font-size:34px}
+#miniplayer{left:36px;right:36px;bottom:18px;height:84px;border-radius:17px;padding:11px 18px}
+#mini-cover{width:62px;height:62px;line-height:62px;font-size:31px;border-radius:10px}
+#mini-cover img{width:62px;height:62px}
+#mini-text{margin-left:18px;width:1520px}
+#mini-title{font-size:23px}
+#mini-sub{font-size:19px}
+#mini-btn{width:62px;height:62px;line-height:62px;font-size:25px}
+#updatebanner{left:56px;right:56px;bottom:24px;padding:17px 24px;font-size:23px;border-radius:17px;gap:17px}
+#updatebanner .ub-btn{padding:13px 30px}
+#updatebanner .ub-x{padding:13px 21px}
+#toast{bottom:122px;margin-left:-230px;width:460px;padding:16px 24px;font-size:27px}
+/* foco claro sem zoom: nao corta na borda nem empurra a tela */
+.foc{transition:background .1s ease,outline-color .1s ease}
+.card.focused,.themecard.focused,.shortcut.focused,.connectcard.focused,.browse-tile.focused,
+.tab.focused,.key.focused,.srow.focused,.trow.focused,.setrow.focused,.mode.focused,.tool.focused,
+.seg.focused,.ext-search.focused,.ext-how.focused,.ext-action.focused,.chart-row.focused,
+.side-row.focused,.side-chip.focused,.side-plus.focused,.side-connect.focused,
+.tbtn.focused,.toggle.focused,.ext-btn.focused,#mini-btn.focused,
+#updatebanner .ub-btn.focused,#updatebanner .ub-x.focused{
+ transform:none!important;outline:5px solid #FFFFFF!important;
+ box-shadow:0 0 0 4px #1DB954,0 10px 30px rgba(0,0,0,.55)!important;z-index:5;position:relative}

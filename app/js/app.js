@@ -1,4 +1,11 @@
-/* Cafezeira Tizen v0.15.0
+/* Cafezeira Tizen v0.16.0
+   v0.16.0: interface menor e mais facil de enxergar/mexer (referencia
+   Spotify TV pesquisada: navegacao espacial por geometria, so itens
+   acionaveis, limites sem wrap e foco que nao some). Densidade compacta
+   (biblioteca estreita, capas menores, mais itens na tela), foco sem
+   zoom que corta nas bordas, memoria de foco apos re-render assincrono,
+   rolagem que sempre mostra o item focado inteiro e nao rola a pagina
+   ao focar abas/miniplayer/banner fixos.
    v0.15.0: referencia Spotify TV: topo Inicio/Buscar/Biblioteca,
    hero grande, grade de descoberta, browse colorido por genero e
    letra grande padrao no Tocando agora.
@@ -70,7 +77,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.15.0';
+  var APP_VERSION = '0.16.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -162,44 +169,127 @@
     }, function () { ok([]); });
   }
 
-  /* ---------- foco espacial ---------- */
-  var focused = null;
+  /* ---------- foco espacial (Spotify TV) ----------
+     Navegacao por geometria, como no cliente de TV do Spotify: so itens
+     acionaveis entram, a seta escolhe o vizinho mais alinhado naquela
+     direcao, nas bordas o foco fica (sem wrap e sem sumir) e a rolagem
+     sempre mostra o item focado inteiro. Re-render assincrono nao joga
+     o foco de volta pro topo: a posicao e lembrada e restaurada. */
+  var focused = null, lastFocusDesc = null;
+  function descOf(el) {
+    return el ? { act: el.getAttribute('data-act'), list: el.getAttribute('data-list'),
+      idx: el.getAttribute('data-idx'), id: el.getAttribute('data-id'),
+      k: el.getAttribute('data-k') } : null;
+  }
+  function inPage(el) { var n = el; while (n) { if (n === page) return true; n = n.parentNode; } return false; }
   function focList() {
-    var n = document.querySelectorAll('.foc'), out = [], i;
-    for (i = 0; i < n.length; i++) if (n[i].offsetParent !== null || n[i].id === 'mini-btn') out.push(n[i]);
+    var n = document.querySelectorAll('.foc'), out = [], i, r;
+    for (i = 0; i < n.length; i++) {
+      r = n[i].getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push(n[i]);
+    }
     return out;
   }
-  function setFocus(el) {
-    if (!el) return;
-    if (focused) focused.className = focused.className.replace(/\s*focused/g, '');
-    focused = el; el.className += ' focused';
+  function ensureVisible(el) {
     var row = el.parentNode;
     if (row && row.className === 'row') {
       var rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
-      if (er.right > rr.right - 40) row.scrollLeft += er.right - rr.right + 80;
-      if (er.left < rr.left + 40) row.scrollLeft = Math.max(0, row.scrollLeft - (rr.left - er.left + 80));
+      if (er.right > rr.right - 24) row.scrollLeft += er.right - rr.right + 64;
+      else if (er.left < rr.left + 24) row.scrollLeft = Math.max(0, row.scrollLeft - (rr.left - er.left + 64));
     }
-    var r = el.getBoundingClientRect();
-    if (r.bottom > 1000) page.scrollTop += r.bottom - 980;
-    if (r.top < 120 && tab !== 'now') page.scrollTop = Math.max(0, page.scrollTop + r.top - 140);
+    if (!inPage(el)) return; /* abas/miniplayer/banner sao fixos: nao rolar a pagina */
+    for (var pass = 0; pass < 2; pass++) {
+      var r = el.getBoundingClientRect();
+      var mini = document.getElementById('miniplayer');
+      var bottomLimit = (mini && mini.className !== 'hidden') ? 924 : 1012;
+      if (r.top < 122) page.scrollTop = Math.max(0, page.scrollTop + r.top - 146);
+      else if (r.bottom > bottomLimit) page.scrollTop += r.bottom - bottomLimit + 24;
+      else break;
+    }
+  }
+  function setFocus(el) {
+    if (!el) return;
+    if (focused && focused !== el) focused.className = focused.className.replace(/\s*focused/g, '');
+    focused = el;
+    if (el.className.indexOf('focused') < 0) el.className += ' focused';
+    lastFocusDesc = descOf(el);
+    ensureVisible(el);
+  }
+  function restoreFocus() {
+    var list = focList(), i, d = lastFocusDesc;
+    if (focused && list.indexOf(focused) >= 0) { ensureVisible(focused); return true; }
+    if (d && d.act) {
+      for (i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (el.getAttribute('data-act') !== d.act) continue;
+        if (d.list && el.getAttribute('data-list') !== d.list) continue;
+        if (d.idx && el.getAttribute('data-idx') !== d.idx) continue;
+        if (d.id && el.getAttribute('data-id') !== d.id) continue;
+        if (d.k && el.getAttribute('data-k') !== d.k) continue;
+        setFocus(el); return true;
+      }
+    }
+    return false;
+  }
+  function refocusIfLost() {
+    if (!focused || focList().indexOf(focused) < 0) restoreFocus();
+  }
+  function rowOf(el) {
+    var n = el.parentNode;
+    return (n && n.className === 'row') ? n : null;
   }
   function move(dir) {
     var list = focList(); if (!list.length) return;
-    if (!focused || list.indexOf(focused) < 0) { setFocus(list[0]); return; }
+    if (!focused || list.indexOf(focused) < 0) {
+      if (restoreFocus()) return;
+      var first = document.querySelector('#page .card, #page .connectcard, #page .setrow, #page .trow, #page .key, .tab.active');
+      setFocus(first || list[0]); return;
+    }
     var r = focused.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var myRow = rowOf(focused);
     var best = null, bestScore = 1e18, i;
     for (i = 0; i < list.length; i++) {
-      if (list[i] === focused) continue;
-      var b = list[i].getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
-      var dx = bx - cx, dy = by - cy, score;
-      if (dir === 'left' && dx > -10) continue;
-      if (dir === 'right' && dx < 10) continue;
-      if (dir === 'up' && dy > -10) continue;
-      if (dir === 'down' && dy < 10) continue;
-      score = (dir === 'left' || dir === 'right') ? Math.abs(dx) + Math.abs(dy) * 3 : Math.abs(dy) + Math.abs(dx) * 3;
-      if (score < bestScore) { bestScore = score; best = list[i]; }
+      var el = list[i];
+      if (el === focused) continue;
+      var b = el.getBoundingClientRect();
+      if (!b.width || !b.height) continue;
+      var bx = b.left + b.width / 2, by = b.top + b.height / 2;
+      var dx = bx - cx, dy = by - cy, gap, cross, overlap, score;
+      if (dir === 'left' && dx > -12) continue;
+      if (dir === 'right' && dx < 12) continue;
+      if (dir === 'up' && dy > -12) continue;
+      if (dir === 'down' && dy < 12) continue;
+      /* Nao pular para item cortado fora da tela: some da vista. Item de
+         prateleira so entra na vertical se estiver visivel nela; na
+         horizontal, so o da mesma prateleira (a rolagem revela). */
+      var elRow = rowOf(el);
+      if (dir === 'up' || dir === 'down') {
+        if (bx < 0 || bx > 1920) continue;
+        if (elRow && elRow !== myRow) {
+          var rr2 = elRow.getBoundingClientRect();
+          if (b.right < rr2.left + 30 || b.left > rr2.right - 30) continue;
+        }
+      } else {
+        if (by < -180 || by > 1260) continue;
+        if (elRow && elRow !== myRow) {
+          var rr3 = elRow.getBoundingClientRect();
+          if (b.right < rr3.left + 30 || b.left > rr3.right - 30) continue;
+        }
+      }
+      if (dir === 'down') { gap = Math.max(0, b.top - r.bottom); cross = Math.abs(dx);
+        overlap = Math.min(r.right, b.right) - Math.max(r.left, b.left); }
+      else if (dir === 'up') { gap = Math.max(0, r.top - b.bottom); cross = Math.abs(dx);
+        overlap = Math.min(r.right, b.right) - Math.max(r.left, b.left); }
+      else if (dir === 'right') { gap = Math.max(0, b.left - r.right); cross = Math.abs(dy);
+        overlap = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top); }
+      else { gap = Math.max(0, r.left - b.right); cross = Math.abs(dy);
+        overlap = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top); }
+      score = gap + cross * 4 - (overlap > 0 ? Math.min(overlap, 220) * 2 : 0);
+      if ((dir === 'left' || dir === 'right') && elRow && elRow === myRow) score -= 400;
+      if (score < bestScore) { bestScore = score; best = el; }
     }
     if (best) setFocus(best);
+    else ensureVisible(focused); /* borda: fica onde esta, sempre visivel */
   }
   function focusFirst(sel) { var el = document.querySelector(sel); if (!el) return false; setFocus(el); return true; }
 
@@ -912,7 +1002,7 @@
     xhrFast(UPDATE_URL + '?v=' + Date.now(), 8000, function (m) {
       if (m && m.version && cmpVer(m.version, effectiveVersion()) > 0) {
         updateInfo = m; updateMsg = ''; logEvent('update', 'Nova versão encontrada: v' + m.version + ' · aperte Atualizar');
-        renderUpdateBanner();
+        renderUpdateBanner(); refocusIfLost();
         if (manual && tab === 'settings') renderSettings();
       } else {
         updateInfo = null; renderUpdateBanner();
@@ -1005,9 +1095,9 @@
         '<span class="side-main"><span class="side-name">Músicas Curtidas</span><small>Playlist · ' + c.liked.length + ' músicas</small></span></div>';
     var pls = (c.playlists || []).concat(publicPlaylists());
     lists['side-pl'] = pls;
-    for (var i = 0; i < Math.min(pls.length, 7); i++) h += sideRowHtml(pls[i], i, 'side-pl', 'open-playlist');
+    for (var i = 0; i < Math.min(pls.length, 5); i++) h += sideRowHtml(pls[i], i, 'side-pl', 'open-playlist');
     var locals = localPlaylists();
-    for (var j = 0; j < Math.min(locals.length, 3); j++)
+    for (var j = 0; j < Math.min(locals.length, 2); j++)
       h += '<div class="side-row foc" data-act="local-open" data-idx="' + j + '"><span class="side-img side-ph" style="' + seedGrad(locals[j].name) + '">&#9835;</span>' +
         '<span class="side-main"><span class="side-name">' + esc(locals[j].name) + '</span><small>Playlist · nesta TV</small></span></div>';
     if (favs().length)
@@ -1068,7 +1158,7 @@
       discoveryCache = shelfHtml('Músicas em alta', tracks.slice(0, 12), 'trending') + artistHtml + chart;
       lists['trending'] = tracks.slice(0, 12);
       var el = document.getElementById('home-discovery');
-      if (el && tab === 'home') el.innerHTML = discoveryCache;
+      if (el && tab === 'home') { el.innerHTML = discoveryCache; refocusIfLost(); }
       logEvent('app', 'Músicas em alta, artistas populares e paradas carregados');
     });
   }
@@ -1145,7 +1235,7 @@
           artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
       ytHomeCache = shelfHtml('Músicas em alta no YouTube · sem anúncio', out, 'yt-home');
       var el = document.getElementById('home-yt');
-      if (el && tab === 'home') el.innerHTML = ytHomeCache;
+      if (el && tab === 'home') { el.innerHTML = ytHomeCache; refocusIfLost(); }
     });
   }
   function renderHome() {
@@ -1184,12 +1274,12 @@
     syncIfStale(); fetchDiscovery();
     if (!spHtml) fetchYtHome();
     if (homeCache) return;
-    if (!e.radio) { homeCache = homeFallbackHtml(); var el0 = document.getElementById('home-main'); if (el0) el0.innerHTML = homeCache; return; }
+    if (!e.radio) { homeCache = homeFallbackHtml(); var el0 = document.getElementById('home-main'); if (el0) { el0.innerHTML = homeCache; refocusIfLost(); } return; }
     var done = 0, parts = {}, settled = false;
     var fallbackTimer = setTimeout(function () {
       if (settled) return; settled = true;
       var el = document.getElementById('home-main');
-      if (el && tab === 'home') el.innerHTML = homeFallbackHtml();
+      if (el && tab === 'home') { el.innerHTML = homeFallbackHtml(); refocusIfLost(); }
     }, 2500);
     function finish() {
       if (++done < 3) return;
@@ -1199,7 +1289,7 @@
         shelfHtml('Rock e pop', parts.rock || [], 'rock');
       homeCache = (parts.br && parts.br.length) ? h : homeFallbackHtml();
       var el = document.getElementById('home-main');
-      if (el && tab === 'home') el.innerHTML = homeCache;
+      if (el && tab === 'home') { el.innerHTML = homeCache; refocusIfLost(); }
     }
     fetchStations('&country=Brazil', function (l) { parts.br = l; finish(); });
     fetchStations('&country=Brazil&tag=sertanejo', function (l) { parts.sert = l; finish(); });
