@@ -1,11 +1,13 @@
 {
-  "version": "0.23.0",
+  "version": "0.24.0",
   "released": "2026-12-23",
-  "notes": "Perfil do artista: no Tocando agora, OK na capa ou no nome (ou Ver artista) abre foto, musicas e albuns. Configuracoes: Verificar atualizacao primeiro, qualidade do audio gira de verdade (Maxima/320/256/192/160/128), Canvas ligado por padrao, foco nao joga pra cima, amarelo com letra preta. Playlists do YouTube salvas e populares atualizam sozinhas ao abrir (sem login Google nesta TV).",
+  "notes": "Parede preta da esquerda preenchida: tocando agora, capas recentes, atalhos, status e ultimos registros na coluna da biblioteca. Log monitorado: erro registrado e recuperacao automatica. Popup de atualizacao no CENTRO bem gigante com IMPORTANTE vermelho e aviso. Erro de atualizacao nao aplicada corrigido: tenta de novo sozinho com anti-cache e espelho, sem precisar baixar outro arquivo.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "2a7d1cf80e1b58f7f693fc13151c267737b4b28bca0f15101b2429e6683a78bd",
-  "cssSha256": "857016bf11bbd3292197a9a7c2520fbae021881632fcd4e60840c68bc27e3d12",
+  "codeUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js",
+  "cssUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css",
+  "codeSha256": "3c31168deacf89614a363ae1a3964fd11e886fc5f5d40705295f64ec11735893",
+  "cssSha256": "7ce6e3dfdb150ea39e0e8e7e54a69c618ea27c44405ab732e10e2e97afd583d6",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

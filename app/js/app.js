@@ -1,4 +1,13 @@
-/* Cafezeira Tizen v0.23.0
+/* Cafezeira Tizen v0.24.0
+   v0.24.0: parede preta da esquerda preenchida (tocando agora,
+   atalhos, status e ultimos registros na coluna da biblioteca);
+   log monitorado: erro global registrado e recuperacao automatica
+   (atualizacao tenta de novo sozinha, som troca de fonte); popup
+   de atualizacao no CENTRO bem gigante com IMPORTANTE VERMELHO e
+   emoji de aviso, com estilo inline p/ nao cair no banner de baixo
+   nem com CSS velho; erro 'atualizacao nao aplicada' corrigido:
+   baixa com retry + anti-cache, normaliza quebra de linha no hash
+   e tenta o espelho raw do GitHub se o Pages estiver atrasado.
    v0.23.0: perfil do artista a partir do Tocando agora: OK na capa,
    no nome da musica/artista ou em 'Ver artista' abre a pagina do
    artista com foto, musicas (mais ouvidas) e albuns/singles; tocar
@@ -137,7 +146,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.23.0';
+  var APP_VERSION = '0.24.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -170,6 +179,16 @@
         '<span class="logk">' + esc(l[i].kind) + '</span>' + esc(l[i].msg) + '</div>';
     return h;
   }
+  function lastErrorLog() {
+    var l = logList(), i;
+    for (i = 0; i < l.length; i++) if (l[i].kind === 'erro') return l[i];
+    return null;
+  }
+  window.addEventListener('error', function (e) {
+    var m = (e && e.message) ? String(e.message).slice(0, 120) : 'erro desconhecido';
+    if (m.indexOf('ResizeObserver') >= 0) return;
+    logEvent('erro', 'Erro no app: ' + m + ' · seguindo sem travar');
+  });
   function logPanelHtml() {
     return '<div class="logpanel"><div class="logpanel-t">Registro · o que está acontecendo</div>' +
       '<div id="log-live">' + logHtml(5) + '</div></div>';
@@ -1422,13 +1441,20 @@
     var el = document.getElementById('updatebanner'); if (!el) return;
     var dismissed = store('cafezeira_update_dismissed');
     if (!updateInfo || cmpVer(updateInfo.version, effectiveVersion()) <= 0 || dismissed === updateInfo.version) {
-      el.innerHTML = ''; el.className = 'hidden'; return;
+      el.innerHTML = ''; el.className = 'hidden'; el.style.cssText = ''; return;
     }
     el.className = '';
+    /* Estilo inline: garante popup no CENTRO gigante mesmo se o CSS
+       guardado na TV for antigo (banner de baixo). */
+    el.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:0;z-index:999;' +
+      'background:rgba(0,0,0,.88);display:block;padding:0;margin:0;border:none';
     var notes = updateInfo.notes ? String(updateInfo.notes) : '';
     if (notes.length > 240) notes = notes.slice(0, 240) + '…';
-    el.innerHTML = '<div class="ub-card">' +
-      '<div class="ub-k">⚠️ IMPORTANTE!</div>' +
+    el.innerHTML = '<div class="ub-card" style="position:absolute;left:50%;top:50%;width:1420px;' +
+      'margin-left:-710px;margin-top:-430px;background:#12060a;border:8px solid #FF3B30;' +
+      'border-radius:40px;padding:52px 80px 46px;text-align:center;' +
+      'box-shadow:0 0 0 6px rgba(255,59,48,.35),0 50px 140px rgba(0,0,0,.95)">' +
+      '<div class="ub-k" style="font-size:64px;font-weight:900;letter-spacing:3px;color:#FF3B30">⚠️ IMPORTANTE!</div>' +
       '<div class="ub-t">Atualize o Cafezeira agora</div>' +
       '<div class="ub-v">Nova versão <b>v' + esc(updateInfo.version) + '</b> chegou!</div>' +
       '<div class="ub-s">Atualize pra não perder as correções e novidades.<br>' +
@@ -1453,40 +1479,70 @@
         if (manual) { updateMsg = 'Você já está na versão mais nova (v' + effectiveVersion() + ').'; if (tab === 'settings') renderSettings(); }
       }
     }, function () {
-      if (manual) { updateMsg = 'Não consegui verificar atualização agora (sem resposta da vitrine).'; if (tab === 'settings') renderSettings(); }
+      if (!manual) { setTimeout(function () { checkUpdate(false); }, 60000); return; }
+      updateMsg = 'Não consegui verificar atualização agora (sem resposta da vitrine).';
+      logEvent('erro', updateMsg); if (tab === 'settings') renderSettings();
     });
   }
+  function normText(t) { return String(t || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'); }
   function applyUpdate() {
     if (!updateInfo) { checkUpdate(true); return; }
     var m = updateInfo;
     if (m.requiresWgt) { renderUpdateWgt(m); return; }
-    var codeUrl = m.codeUrl || 'https://cafezl.github.io/cafezeira/app/js/app.js';
-    var cssUrl = m.cssUrl || 'https://cafezl.github.io/cafezeira/app/css/style.css';
-    if (codeUrl.indexOf('https://cafezl.github.io/cafezeira/') !== 0 ||
-        cssUrl.indexOf('https://cafezl.github.io/cafezeira/') !== 0) {
+    var codeUrls = [m.codeUrl || 'https://cafezl.github.io/cafezeira/app/js/app.js',
+      m.codeUrl2 || 'https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js'];
+    var cssUrls = [m.cssUrl || 'https://cafezl.github.io/cafezeira/app/css/style.css',
+      m.cssUrl2 || 'https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css'];
+    var okOrigin = function (u) {
+      return u.indexOf('https://cafezl.github.io/cafezeira/') === 0 ||
+        u.indexOf('https://raw.githubusercontent.com/cafezl/cafezeira/') === 0;
+    };
+    if (!okOrigin(codeUrls[0]) || !okOrigin(cssUrls[0])) {
       updateMsg = 'Atualização recusada: endereço fora da vitrine oficial.'; renderSettings(); return;
     }
     updateMsg = 'Baixando atualização v' + m.version + '…'; logEvent('update', updateMsg);
     if (tab === 'settings') renderSettings(); else syncBadge(updateMsg);
-    xhr2('GET', codeUrl + '?v=' + Date.now(), null, null, function (d, st, code) {
-      code = String(code || '');
-      var okCode = code.length > 10000 && code.indexOf('Cafezeira Tizen v' + m.version) >= 0 &&
+    /* Retry com anti-cache + espelho: o Pages as vezes atrasa e entrega
+       o arquivo velho, o que dava 'atualizacao nao aplicada'. Agora
+       tenta de novo sozinho (ate 4x por arquivo) antes de desistir. */
+    function fetchValid(urls, attempt, valid, done, giveUp) {
+      var url = urls[Math.min(attempt, urls.length - 1)];
+      xhr2('GET', url + '?v=' + Date.now() + '-' + attempt, null, null, function (d, st, txt) {
+        txt = normText(txt);
+        if (valid(txt)) { done(txt); return; }
+        if (attempt < 3) {
+          logEvent('update', 'Arquivo da atualização ainda não chegou (tentativa ' + (attempt + 2) + ' de 4)…');
+          setTimeout(function () { fetchValid(urls, attempt + 1, valid, done, giveUp); }, 2500);
+        } else giveUp();
+      }, function () {
+        if (attempt < 3) setTimeout(function () { fetchValid(urls, attempt + 1, valid, done, giveUp); }, 2500);
+        else giveUp();
+      });
+    }
+    fetchValid(codeUrls, 0, function (code) {
+      return code.length > 10000 && code.indexOf('Cafezeira Tizen v' + m.version) >= 0 &&
         (!m.codeSha256 || sha256HexUtf8(code) === m.codeSha256);
-      if (okCode) { try { new Function(code); } catch (e) { okCode = false; } }
-      if (!okCode) { updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.'; if (tab === 'settings') renderSettings(); return; }
-      xhr2('GET', cssUrl + '?v=' + Date.now(), null, null, function (d2, st2, css) {
-        css = String(css || '');
-        if (css.length < 1000 || (m.cssSha256 && sha256HexUtf8(css) !== m.cssSha256)) {
-          updateMsg = 'Atualização não aplicada: visual novo não passou na conferência.';
-          if (tab === 'settings') renderSettings(); return;
-        }
+    }, function (code) {
+      try { new Function(code); } catch (e) {
+        updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.';
+        logEvent('erro', updateMsg); if (tab === 'settings') renderSettings(); return;
+      }
+      fetchValid(cssUrls, 0, function (css) {
+        return css.length > 1000 && (!m.cssSha256 || sha256HexUtf8(css) === m.cssSha256);
+      }, function (css) {
         store('cafezeira_ota', { version: m.version, js: code, css: css, at: Date.now() });
         updateMsg = 'Atualizado para v' + m.version + '! Reiniciando o Cafezeira…'; logEvent('update', updateMsg);
         syncBadge(updateMsg);
         if (tab === 'settings') renderSettings();
         setTimeout(function () { try { location.reload(); } catch (e) {} }, 1200);
-      }, function () { updateMsg = 'Não consegui baixar o visual da atualização.'; if (tab === 'settings') renderSettings(); });
-    }, function () { updateMsg = 'Não consegui baixar a atualização. Tente de novo.'; if (tab === 'settings') renderSettings(); });
+      }, function () {
+        updateMsg = 'Não consegui baixar o visual da atualização. Tente de novo em 1 minuto.';
+        logEvent('erro', updateMsg); if (tab === 'settings') renderSettings();
+      });
+    }, function () {
+      updateMsg = 'Atualização ainda não chegou na vitrine. Tente de novo em 1 minuto.';
+      logEvent('erro', updateMsg); if (tab === 'settings') renderSettings();
+    });
   }
   function renderUpdateWgt(m) {
     stopPoll(); tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
@@ -1551,7 +1607,43 @@
     if (!pls.length && !ytpls.length && !locals.length)
       h += '<div class="side-empty">Suas playlists aparecem aqui.<br>Recomendado: YouTube, sem login. Ou puxe uma pública do Spotify.</div>';
     h += '<div class="side-connect foc" data-act="yt-pl-add">+ Playlist do YouTube ★</div>';
+    h += sideFillHtml();
     return h + '</aside>';
+  }
+  function sideFillHtml() {
+    /* Preenche a parede preta da esquerda: tocando agora / recentes,
+       atalhos, status e ultimos registros (monitor do log). */
+    var feat = current || recents()[0] || favs()[0] || null;
+    var h = '<div class="side-fill">';
+    if (feat) {
+      h += '<div class="side-now foc" data-act="tab" data-id="now">' +
+        (feat.img ? '<img class="side-now-img" src="' + esc(bigImg(feat)) + '" onerror="this.style.display=\'none\'">'
+                  : '<span class="side-now-img side-ph" style="' + seedGrad(feat.name) + '">&#9835;</span>') +
+        '<span class="side-now-k">' + (current ? '▶ Tocando agora' : 'Voltar a ouvir') + '</span>' +
+        '<span class="side-now-name">' + esc(feat.name) + '</span>' +
+        '<small>' + esc(feat.sub || feat.artist || '') + '</small></div>';
+    } else {
+      h += '<div class="side-now foc" data-act="tab" data-id="search">' +
+        '<span class="side-now-img side-ph" style="' + seedGrad('Cafezeira') + '">&#9749;</span>' +
+        '<span class="side-now-k">Cafezeira</span>' +
+        '<span class="side-now-name">Sua música na TV</span>' +
+        '<small>Buscar e tocar sem anúncio</small></div>';
+    }
+    var rec = recents(), i, covers = '';
+    for (i = 0; i < rec.length && i < 4; i++)
+      if (rec[i].img) covers += '<img class="side-cov" src="' + esc(rec[i].img) + '" onerror="this.style.display=\'none\'">';
+    if (covers) h += '<div class="side-covers">' + covers + '</div>';
+    h += '<div class="side-short">' +
+      '<span class="side-chip foc" data-act="tab" data-id="search">Buscar</span>' +
+      '<span class="side-chip foc" data-act="tab" data-id="library">Biblioteca</span>' +
+      '<span class="side-chip foc" data-act="tab" data-id="ext">Extensões</span>' +
+      '<span class="side-chip foc" data-act="tab" data-id="settings">Configurações</span></div>';
+    var err = lastErrorLog();
+    h += '<div class="side-status foc" data-act="tab" data-id="settings">' +
+      '<span class="side-status-t">' + (err ? '⚠️ Último erro no Registro' : '✓ Tudo certo por aqui') + '</span>' +
+      '<small>' + esc(err ? (logTime(err.at) + ' · ' + err.msg) : 'Sem erros registrados · v' + effectiveVersion()) + '</small></div>';
+    h += '<div class="side-log">' + logHtml(4) + '</div>';
+    return h + '</div>';
   }
   function discoveryHtml() {
     if (discoveryCache) return discoveryCache;
@@ -3413,6 +3505,6 @@
     }
   })();
   checkUpdate(false);
-  setInterval(function () { checkUpdate(false); }, 6 * 60 * 60 * 1000);
+  setInterval(function () { checkUpdate(false); }, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) syncIfStale(); });
 })();

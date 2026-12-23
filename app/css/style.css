@@ -768,3 +768,25 @@ body.theme-cafezitos .side-row.focused .side-name,body.theme-cafezitos .side-row
 body.theme-natal .tbtn.main,body.theme-natal #mini-btn,
 body.theme-cafezitos .tbtn.main,body.theme-cafezitos #mini-btn{color:#000!important}
 body.theme-natal .seg.on,body.theme-cafezitos .seg.on{background:#FFD166;color:#000!important}
+
+/* v0.24.0 parede preta preenchida + popup IMPORTANTE vermelho gigante */
+.side-lib{min-height:900px;background:-webkit-linear-gradient(180deg,rgba(29,185,84,.16),rgba(18,18,18,.96) 34%,#000);background:linear-gradient(180deg,rgba(29,185,84,.16),rgba(18,18,18,.96) 34%,#000);border:2px solid rgba(255,255,255,.14)}
+.side-fill{margin-top:20px}
+.side-now{display:block;background:rgba(255,255,255,.08);border-radius:18px;padding:16px;overflow:hidden}
+.side-now-img{display:block;width:100%;height:210px;object-fit:contain;background:#000;border-radius:14px;text-align:center;line-height:210px;font-size:84px}
+.side-now-k{display:block;margin-top:14px;font-size:19px;font-weight:800;letter-spacing:2px;color:#1DB954}
+.side-now-name{display:block;margin-top:6px;font-size:26px;font-weight:800;line-height:1.15;max-height:62px;overflow:hidden}
+.side-now small{display:block;margin-top:5px;font-size:19px;color:#A7A7A7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-now.focused,.side-status.focused{outline:5px solid #fff!important;box-shadow:0 0 0 4px #1DB954}
+.side-covers{margin-top:14px;white-space:nowrap;overflow:hidden}
+.side-cov{display:inline-block;width:72px;height:72px;object-fit:contain;background:#000;border-radius:12px;margin-right:8px}
+.side-short{margin-top:16px;line-height:2.15}
+.side-status{display:block;margin-top:14px;background:rgba(255,255,255,.07);border-radius:14px;padding:14px 16px}
+.side-status-t{display:block;font-size:21px;font-weight:800}
+.side-status small{display:block;margin-top:5px;font-size:17px;line-height:1.35;color:#C9C9CE;max-height:70px;overflow:hidden}
+.side-log{margin-top:14px;font-size:16px;line-height:1.45;color:#A9A9B3}
+.side-log .logrow{white-space:normal;margin-bottom:7px}
+#updatebanner .ub-card{width:1420px!important;margin-left:-710px!important;margin-top:-430px!important;border:8px solid #FF3B30!important;background:#12060a!important;box-shadow:0 0 0 6px rgba(255,59,48,.35),0 50px 140px rgba(0,0,0,.95)!important}
+#updatebanner .ub-k{font-size:64px!important;color:#FF3B30!important}
+#updatebanner .ub-t{font-size:76px!important}
+#updatebanner .ub-btn{font-size:50px!important;padding:32px 84px!important}
