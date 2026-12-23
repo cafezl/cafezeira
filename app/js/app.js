@@ -1,5 +1,11 @@
-/* Cafezeira Tizen v0.31.0
-   v0.31.0: Racionais 'To Ouvindo Alguem Me Chamar' pulava sem tocar.
+/* Cafezeira Tizen v0.32.0
+   v0.32.0: POPUP ATUALIZAR nao sai do app. Modal de verdade: foco
+   preso (render atras nao rouba), OK so age no botao do popup,
+   Voltar so fecha o popup (nunca arma saida), preventDefault antes
+   de qualquer acao e feedback 'Baixando...' DENTRO do popup com
+   botoes travados (antes baixava em silencio atras do modal e
+   apertar de novo/Voltar saia). OTA puro, sem CMD.
+   v0.31.0:   v0.31.0: Racionais 'To Ouvindo Alguem Me Chamar' pulava sem tocar.
    MP4 PROGRESSIVO (itag18, nao fragmentado) primeiro - o AAC
    adaptativo vem fragmentado (DASH/moof) e a TV 2017 nao toca no
    <audio> comum. Rotacao de candidatos: falhou 2 formatos de um
@@ -198,7 +204,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.31.0';
+  var APP_VERSION = '0.32.0';
   /* Capa do Spotify: foto EXATA enviada pelo Uriel em 2026-12-23,
      embutida (base64) p/ ir no auto-update e no pacote, sem depender
      de hospedar binario. Fundo preto, contida, sem esticar. */
@@ -560,7 +566,7 @@
 
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
-  var updateInfo = null, updateMsg = '', searchNotice = '';
+  var updateInfo = null, updateMsg = '', searchNotice = '', updateApplying = false;
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
     ['#5e4a8f','#8f4a32'],['#4a558f','#8f6426'],['#3d6b8f','#8f7a26'],['#357a8f','#7a7a35'],
     ['#357a7a','#6b7a32'],['#357a6b','#5c7a3d'],['#4a7a4a','#8f5a4e']];
@@ -720,8 +726,12 @@
       else break;
     }
   }
+  function inUpdateBanner(el) { var n = el; while (n) { if (n.id === 'updatebanner') return true; n = n.parentNode; } return false; }
   function setFocus(el, center) {
     if (!el) return;
+    /* Modal aberto: nenhum render da tela atras rouba o foco do popup
+       (era assim que OK/Voltar agiam fora e saiam do app). */
+    if (updatePopupOpen() && !inUpdateBanner(el)) return;
     if (focused && focused !== el) focused.className = focused.className.replace(/\s*focused/g, '');
     focused = el;
     if (el.className.indexOf('focused') < 0) el.className += ' focused';
@@ -2217,6 +2227,7 @@
   }
   function renderUpdateBanner() {
     var el = document.getElementById('updatebanner'); if (!el) return;
+    if (updateApplying) return; /* baixando: popup fica como esta, travado */
     var dismissed = store('cafezeira_update_dismissed');
     if (!updateInfo || cmpVer(updateInfo.version, effectiveVersion()) <= 0 || dismissed === updateInfo.version) {
       el.innerHTML = ''; el.className = 'hidden'; el.style.cssText = ''; return;
@@ -2263,10 +2274,23 @@
     });
   }
   function normText(t) { return String(t || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n'); }
+  function updatePopupMsg(txt) {
+    var el = document.getElementById('updatebanner');
+    if (!el || !updatePopupOpen()) return;
+    var hint = el.querySelector('.ub-hint'); if (hint) hint.innerHTML = esc(txt);
+    var btn = el.querySelector('.ub-btn'); if (btn) btn.innerHTML = '⏳ Baixando… não aperte nada';
+    var x = el.querySelector('.ub-x'); if (x) x.style.display = 'none';
+  }
   function applyUpdate() {
+    if (updateApplying) return; /* OK repetido nao faz nada */
     if (!updateInfo) { checkUpdate(true); return; }
     var m = updateInfo;
-    if (m.requiresWgt) { renderUpdateWgt(m); return; }
+    if (m.requiresWgt) {
+      /* Fecha o popup ANTES de trocar de tela, senao ele fica modal
+         por cima da tela do pacote e prende o foco. */
+      updateInfo = null; renderUpdateBanner(); renderUpdateWgt(m); return;
+    }
+    updateApplying = true; exitArmAt = 0;
     var codeUrls = [m.codeUrl || 'https://cafezl.github.io/cafezeira/app/js/app.js',
       m.codeUrl2 || 'https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js'];
     var cssUrls = [m.cssUrl || 'https://cafezl.github.io/cafezeira/app/css/style.css',
@@ -2276,9 +2300,9 @@
         u.indexOf('https://raw.githubusercontent.com/cafezl/cafezeira/') === 0;
     };
     if (!okOrigin(codeUrls[0]) || !okOrigin(cssUrls[0])) {
-      updateMsg = 'Atualização recusada: endereço fora da vitrine oficial.'; renderSettings(); return;
+      updateApplying = false; updateMsg = 'Atualização recusada: endereço fora da vitrine oficial.'; updatePopupMsg(updateMsg); if (tab === 'settings') renderSettings(); return;
     }
-    updateMsg = 'Baixando atualização v' + m.version + '…'; logEvent('update', updateMsg);
+    updateMsg = 'Baixando atualização v' + m.version + '… não aperte nada, o Cafezeira reinicia sozinho.'; logEvent('update', updateMsg); updatePopupMsg(updateMsg);
     if (tab === 'settings') renderSettings(); else syncBadge(updateMsg);
     /* Retry com anti-cache + espelho: o Pages as vezes atrasa e entrega
        o arquivo velho, o que dava 'atualizacao nao aplicada'. Agora
@@ -2302,24 +2326,24 @@
         hashOk(code, m.codeSha256);
     }, function (code) {
       try { new Function(code); } catch (e) {
-        updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.';
-        logEvent('erro', updateMsg); if (tab === 'settings') renderSettings(); return;
+        updateApplying = false; updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.';
+        logEvent('erro', updateMsg); updatePopupMsg(updateMsg + ' Aperte OK para tentar de novo ou Voltar para fechar.'); if (tab === 'settings') renderSettings(); return;
       }
       fetchValid(cssUrls, 0, function (css) {
         return css.length > 1000 && hashOk(css, m.cssSha256);
       }, function (css) {
         store('cafezeira_ota', { version: m.version, js: code, css: css, at: Date.now() });
         updateMsg = 'Atualizado para v' + m.version + '! Reiniciando o Cafezeira…'; logEvent('update', updateMsg);
-        syncBadge(updateMsg);
+        syncBadge(updateMsg); updatePopupMsg(updateMsg);
         if (tab === 'settings') renderSettings();
-        setTimeout(function () { try { location.reload(); } catch (e) {} }, 1200);
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, 1500);
       }, function () {
-        updateMsg = 'Não consegui baixar o visual da atualização. Tente de novo em 1 minuto.';
-        logEvent('erro', updateMsg); if (tab === 'settings') renderSettings();
+        updateApplying = false; updateMsg = 'Não consegui baixar o visual da atualização. Tente de novo em 1 minuto.';
+        logEvent('erro', updateMsg); updatePopupMsg(updateMsg + ' Aperte OK para tentar de novo ou Voltar para fechar.'); if (tab === 'settings') renderSettings();
       });
     }, function () {
-      updateMsg = 'Atualização ainda não chegou na vitrine. Tente de novo em 1 minuto.';
-      logEvent('erro', updateMsg); if (tab === 'settings') renderSettings();
+      updateApplying = false; updateMsg = 'Atualização ainda não chegou na vitrine. Tente de novo em 1 minuto.';
+      logEvent('erro', updateMsg); updatePopupMsg(updateMsg + ' Aperte OK para tentar de novo ou Voltar para fechar.'); if (tab === 'settings') renderSettings();
     });
   }
   function renderUpdateWgt(m) {
@@ -4405,21 +4429,38 @@
     }
   }
   document.addEventListener('keydown', function (e) {
-    var bo = document.getElementById('blackout');
-    if (bo.className !== 'hidden') { bo.className = 'hidden'; exitArmAt = 0; e.preventDefault(); return; }
     var k = e.keyCode;
+    /* preventDefault ANTES de qualquer acao: se algo lancar erro, a
+       tecla nao vaza pro comportamento padrao da TV (sair do app). */
+    if ([37, 39, 38, 40, 13, 10009, 461, 8, 415, 19, 10252, 413, 417, 412, 10233, 10232].indexOf(k) >= 0) e.preventDefault();
+    var bo = document.getElementById('blackout');
+    if (bo.className !== 'hidden') { bo.className = 'hidden'; exitArmAt = 0; return; }
+    /* POPUP DE ATUALIZACAO = modal absoluto: seta so anda entre os
+       botoes dele, OK so aperta o botao dele, Voltar so fecha ele.
+       Nada aqui sai do app nem age na tela atras. */
+    if (updatePopupOpen()) {
+      exitArmAt = 0;
+      if (updateApplying) return; /* baixando: ignora tudo */
+      if (k === 37 || k === 39 || k === 38 || k === 40) move(k === 37 ? 'left' : k === 39 ? 'right' : k === 38 ? 'up' : 'down');
+      else if (k === 13) {
+        var ub2 = (focused && inUpdateBanner(focused)) ? focused : document.querySelector('#updatebanner .ub-btn');
+        if (ub2) { setFocus(ub2); try { act(ub2); } catch (err) { logEvent('erro', 'Popup atualizar: ' + (err && err.message)); } }
+      }
+      else if (k === 10009 || k === 461 || k === 8) {
+        if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version);
+        updateInfo = null; renderUpdateBanner();
+        var pf2 = document.querySelector('#page .foc, .tab.active'); if (pf2) setFocus(pf2);
+      }
+      return;
+    }
     if (k !== 10009 && k !== 461 && k !== 8) exitArmAt = 0;
     if (k === 37) move('left');
     else if (k === 39) move('right');
     else if (k === 38) move('up');
     else if (k === 40) move('down');
-    else if (k === 13) { if (focused) act(focused); }
+    else if (k === 13) { if (focused) { try { act(focused); } catch (err2) { logEvent('erro', 'OK: ' + (err2 && err2.message)); } } }
     else if (k === 10009 || k === 461 || k === 8) {
-      if (updatePopupOpen()) {
-        if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version);
-        renderUpdateBanner();
-        var pf2 = document.querySelector('#page .foc, .tab.active'); if (pf2) setFocus(pf2);
-      }
+      if (false) { }
       else if (backFn) { exitArmAt = 0; var fn = backFn; backFn = null; fn(); }
       else if (tab === 'now') { exitArmAt = 0; go(fromTab); }
       else if (tab !== 'home') { exitArmAt = 0; go('home'); }
@@ -4439,7 +4480,9 @@
     else if (k === 10233) step(1);
     else if (k === 10232) step(-1);
     else return;
-    e.preventDefault();
+  });
+  document.addEventListener('keyup', function (e) {
+    if ([13, 10009, 461, 8].indexOf(e.keyCode) >= 0) e.preventDefault();
   });
   try {
     if (window.tizen && tizen.tvinputdevice) {
