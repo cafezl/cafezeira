@@ -4,31 +4,43 @@
       "title": "Cafezeira",
       "position": 0,
       "title_display_mode": "AlwaysOn",
+      "subtitle_display_mode": "AlwaysOn",
       "tiles": [
         {
-          "title": "Suas musicas",
+          "title": "Suas músicas",
           "subtitle": "Spotify e YouTube",
-          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/tile-home.svg",
           "image_ratio": "16by9",
-          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"home\\\"}\"}",
+          "action_data": "{\"values\": \"{\\\"screen\\\": \\\"home\\\"}\"}",
           "is_playable": true,
           "position": 0
         },
         {
           "title": "Biblioteca",
           "subtitle": "Playlists e curtidas",
-          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/tile-library.svg",
           "image_ratio": "16by9",
-          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"library\\\"}\"}",
+          "action_data": "{\"values\": \"{\\\"screen\\\": \\\"library\\\"}\"}",
+          "is_playable": false,
           "position": 1
         },
         {
           "title": "Buscar",
-          "subtitle": "Sem anuncio",
-          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "subtitle": "Sem anúncio",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/tile-search.svg",
           "image_ratio": "16by9",
-          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"search\\\"}\"}",
+          "action_data": "{\"values\": \"{\\\"screen\\\": \\\"search\\\"}\"}",
+          "is_playable": false,
           "position": 2
+        },
+        {
+          "title": "Extensões",
+          "subtitle": "Melzo e downloads",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/tile-ext.svg",
+          "image_ratio": "16by9",
+          "action_data": "{\"values\": \"{\\\"screen\\\": \\\"ext\\\"}\"}",
+          "is_playable": false,
+          "position": 3
         }
       ]
     }

@@ -1,4 +1,12 @@
-/* Cafezeira Tizen v0.16.0
+/* Cafezeira Tizen v0.17.0
+   v0.17.0: voltar duas vezes para sair (primeiro clique avisa
+   "Clique mais uma vez para sair", segundo em 2,5s sai; qualquer
+   outra tecla cancela). Inicio igual a foto Spotify TV (J. Cole):
+   hero da playlist com capa grande de fundo a direita, grade
+   rapida 4x2 (miniatura + nome) e prateleira "Jump back in -
+   Voltar a ouvir". Cartoes Smart Hub (preview.json) atualizados:
+   4 cartoes com imagem propria, is_playable em todos e clique no
+   cartao abre a tela certa (eden_resume/action_data tratado).
    v0.16.0: interface menor e mais facil de enxergar/mexer (referencia
    Spotify TV pesquisada: navegacao espacial por geometria, so itens
    acionaveis, limites sem wrap e foco que nao some). Densidade compacta
@@ -77,7 +85,8 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.16.0';
+  var APP_VERSION = '0.17.0';
+  var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -113,11 +122,11 @@
     return '<div class="logpanel"><div class="logpanel-t">Registro · o que está acontecendo</div>' +
       '<div id="log-live">' + logHtml(5) + '</div></div>';
   }
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
     el.textContent = msg; el.className = 'show';
-    clearTimeout(el._t); el._t = setTimeout(function () { el.className = ''; }, 1600);
+    clearTimeout(el._t); el._t = setTimeout(function () { el.className = ''; }, ms || 1600);
   }
   function favs() { return store('cafezeira_favs') || []; }
   function recents() { return store('cafezeira_recents') || []; }
@@ -1172,13 +1181,74 @@
         '" style="background:' + genres[i][1] + '"><span>' + esc(genres[i][0]) + '</span></div>';
     return h + '</div></div>';
   }
+  function featuredItem() {
+    var c = spCache(), pls = (c.playlists || []).concat(publicPlaylists()), i;
+    for (i = 0; i < pls.length; i++) if (pls[i].img) return pls[i];
+    if (pls.length) return pls[0];
+    return current || recents()[0] || favs()[0] || null;
+  }
   function tvHeroHtml() {
-    var feat = current || recents()[0] || favs()[0] || null;
-    return '<div class="tv-hero" style="' + seedGrad(feat ? feat.name : 'Cafezeira Spotify TV') + '">' +
+    /* Igual a foto Spotify TV: titulo grande da playlist a esquerda,
+       capa/foto grande de fundo a direita sumindo no gradiente. */
+    var feat = featuredItem();
+    lists['hero'] = feat ? [feat] : [];
+    var kind = !feat ? 'CAFEZEIRA' : feat.kind === 'playlist' ? 'Playlist' :
+      feat.kind === 'album' ? 'Álbum' : feat.kind === 'artist' ? 'Artista' : 'Tocando pra você';
+    var meta = feat ? ((feat.sub || '') + (feat.count ? ' · ' + feat.count + ' músicas' : '')) :
+      'Spotify, YouTube e rádio · sem anúncio';
+    return '<div class="tv-hero foc" data-act="hero-open" style="' + seedGrad(feat ? feat.name : 'Cafezeira Spotify TV') + '">' +
       (feat && feat.img ? '<img class="tv-hero-img" src="' + esc(bigImg(feat)) + '" onerror="this.style.display=\'none\'">' : '') +
-      '<div class="tv-hero-txt"><div class="hero-k">CAFEZEIRA · SPOTIFY TV</div>' +
+      '<div class="tv-hero-shade"></div>' +
+      '<div class="tv-hero-txt"><div class="hero-k">' + esc(kind) + '</div>' +
       '<div class="tv-hero-t">' + esc(feat ? feat.name : 'Músicas em alta pra você') + '</div>' +
-      '<div class="tv-hero-s">' + esc(feat ? (feat.sub || '') : 'Biblioteca à esquerda, paradas e artistas populares aqui') + '</div></div></div>';
+      '<div class="tv-hero-s">' + esc(meta) + '</div>' +
+      '<div class="tv-hero-d">' + (feat ? 'OK abre · sempre atualizada no Cafezeira' : 'Biblioteca à esquerda, grade rápida e paradas aqui') + '</div></div></div>';
+  }
+  function quickItems() {
+    var c = spCache(), out = [], seen = {};
+    function add(it, actName, idx) {
+      if (!it || !it.name || out.length >= 8) return;
+      var key = (it.kind || actName) + ':' + it.name.toLowerCase();
+      if (seen[key]) return; seen[key] = 1;
+      out.push({ name: it.name, img: it.img || '', actName: actName, idx: idx == null ? -1 : idx, item: it });
+    }
+    if (spConnected() && c.liked && c.liked.length)
+      add({ name: 'Músicas Curtidas', kind: 'liked' }, 'side-liked');
+    var pls = (c.playlists || []).concat(publicPlaylists()), i;
+    lists['quick-pl'] = pls;
+    for (i = 0; i < pls.length; i++) add(pls[i], 'open-playlist', i);
+    var locals = localPlaylists();
+    for (i = 0; i < locals.length; i++) add({ name: locals[i].name, kind: 'local' }, 'local-open', i);
+    var rec = recents().concat(favs());
+    lists['quick-rec'] = rec;
+    for (i = 0; i < rec.length; i++) add(rec[i], 'play', i);
+    var fill = [['Buscar música', 'tab', 'search'], ['Biblioteca', 'tab', 'library'],
+      ['Extensões', 'tab', 'ext'], ['Tocando agora', 'tab', 'now'], ['Configurações', 'tab', 'settings']];
+    for (i = 0; i < fill.length && out.length < 8; i++)
+      add({ name: fill[i][0], kind: 'shortcut' }, 'tab:' + fill[i][2]);
+    return out;
+  }
+  function quickGridHtml() {
+    var items = quickItems(), h = '<div class="quick-grid">', i;
+    lists['quick'] = items;
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      h += '<div class="quick-tile foc" data-act="quick-open" data-idx="' + i + '">' +
+        (it.img ? '<img class="quick-img" src="' + esc(it.img) + '" onerror="this.style.display=\'none\'">'
+                : '<span class="quick-img quick-ph" style="' + seedGrad(it.name) + '">&#9835;</span>') +
+        '<span class="quick-name">' + esc(it.name) + '</span></div>';
+    }
+    return h + '</div>';
+  }
+  function jumpBackHtml() {
+    var c = spCache(), out = [], seen = {}, src = recents().concat(c.recent || [], favs(), downloads()), i;
+    for (i = 0; i < src.length && out.length < 12; i++) {
+      if (!src[i] || !src[i].name) continue;
+      var key = src[i].name.toLowerCase();
+      if (seen[key]) continue; seen[key] = 1; out.push(src[i]);
+    }
+    if (!out.length) out = publicPlaylists().slice(0, 12);
+    return shelfHtml('Jump back in · Voltar a ouvir', out, 'jump-back');
   }
   function connectCardsHtml() {
     return '<div class="connectrow">' +
@@ -1213,7 +1283,7 @@
       discoveryHtml() + browseHtml() +
       '<div class="welcome-bottom">' + logPanelHtml() +
       '<div class="setrow foc welcome-skip" data-act="welcome-skip"><div class="t">Continuar sem conectar</div><div class="s">Buscar música, favoritos e rádio continuam funcionando</div></div></div>' +
-      shelfHtml('Tocadas recentemente', recents(), 'recent') +
+      jumpBackHtml() +
       shelfHtml('Favoritos', favs(), 'fav') + '</div></div>';
     fetchDiscovery();
     focusFirst('.connectcard') || focusFirst('.setrow');
@@ -1258,8 +1328,7 @@
         shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
     }
     var pubHtml = shelfHtml('Playlists públicas do Spotify · sem Premium', publicPlaylists(), 'sp-public');
-    var musicHtml = shelfHtml('Tocadas recentemente', recents(), 'recent') +
-      shelfHtml('Favoritos', favs(), 'fav') +
+    var musicHtml = shelfHtml('Favoritos', favs(), 'fav') +
       (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
     var topHtml;
     if (spHtml) topHtml = spHtml + pubHtml + musicHtml;
@@ -1267,10 +1336,10 @@
       topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
     else topHtml = connectCardsHtml() + pubHtml + musicHtml +
       '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
-    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + tvHeroHtml() + head + topHtml + browseHtml() +
+    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + tvHeroHtml() + quickGridHtml() + jumpBackHtml() + head + topHtml + browseHtml() +
       discoveryHtml() + logPanelHtml() +
       '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div></div></div>';
-    focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
+    focusFirst('.quick-tile') || focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
     syncIfStale(); fetchDiscovery();
     if (!spHtml) fetchYtHome();
     if (homeCache) return;
@@ -2276,6 +2345,23 @@
     else if (a === 'welcome-skip') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); go('home'); }
     else if (a === 'source-choose') renderWelcome();
     else if (a === 'tab') go(id);
+    else if (a === 'hero-open') {
+      var hf = (lists['hero'] || [])[0];
+      if (!hf) go('search');
+      else if (hf.kind === 'playlist') openPlaylist(hf);
+      else if (hf.kind === 'album') openAlbum(hf);
+      else if (hf.kind === 'artist') openArtist(hf);
+      else playItem(hf, lists['hero'], 0);
+    }
+    else if (a === 'quick-open') {
+      var q = (lists['quick'] || [])[+el.getAttribute('data-idx')];
+      if (!q) return;
+      if (q.actName === 'side-liked') renderTrackList('Músicas Curtidas', spCache().liked || [], 'sp-liked');
+      else if (q.actName === 'open-playlist') openPlaylist(q.item);
+      else if (q.actName === 'local-open') renderLocalPlaylist(q.idx);
+      else if (q.actName === 'play') playItem(q.item, lists['quick-rec'] || [q.item], Math.max(0, (lists['quick-rec'] || []).indexOf(q.item)));
+      else if (q.actName.indexOf('tab:') === 0) go(q.actName.slice(4));
+    }
     else if (a === 'play') { var l = lists[el.getAttribute('data-list')] || []; var i = +el.getAttribute('data-idx'); if (l[i]) playItem(l[i], l, i); }
     else if (a === 'open-playlist') { var l2 = lists[el.getAttribute('data-list')] || []; var j = +el.getAttribute('data-idx'); if (l2[j]) openPlaylist(l2[j]); }
     else if (a === 'open-album') { var l3 = lists[el.getAttribute('data-list')] || []; var j3 = +el.getAttribute('data-idx'); if (l3[j3]) openAlbum(l3[j3]); }
@@ -2414,18 +2500,26 @@
   }
   document.addEventListener('keydown', function (e) {
     var bo = document.getElementById('blackout');
-    if (bo.className !== 'hidden') { bo.className = 'hidden'; e.preventDefault(); return; }
+    if (bo.className !== 'hidden') { bo.className = 'hidden'; exitArmAt = 0; e.preventDefault(); return; }
     var k = e.keyCode;
+    if (k !== 10009 && k !== 461 && k !== 8) exitArmAt = 0;
     if (k === 37) move('left');
     else if (k === 39) move('right');
     else if (k === 38) move('up');
     else if (k === 40) move('down');
     else if (k === 13) { if (focused) act(focused); }
     else if (k === 10009 || k === 461 || k === 8) {
-      if (backFn) { var fn = backFn; backFn = null; fn(); }
-      else if (tab === 'now') go(fromTab);
-      else if (tab !== 'home') go('home');
-      else if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit();
+      if (backFn) { exitArmAt = 0; var fn = backFn; backFn = null; fn(); }
+      else if (tab === 'now') { exitArmAt = 0; go(fromTab); }
+      else if (tab !== 'home') { exitArmAt = 0; go('home'); }
+      else if (exitArmAt && Date.now() - exitArmAt <= 2500) {
+        exitArmAt = 0; logEvent('app', 'Voltar duas vezes: saindo do Cafezeira');
+        if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit();
+      } else {
+        exitArmAt = Date.now();
+        toast('Clique mais uma vez para sair', 2500);
+        logEvent('app', 'Voltar uma vez: clique mais uma vez para sair');
+      }
     }
     else if (k === 415 || k === 19 || k === 10252) toggle();
     else if (k === 413) { audio.pause(); playing = false; if (tab === 'now') renderNow(); updateMini(); }
@@ -2495,7 +2589,24 @@
   if (!store('cafezeira_lyricbig_v15')) { setPref('lyricBig', true); store('cafezeira_lyricbig_v15', true); }
   applyTheme();
   logEvent('app', 'Cafezeira v' + effectiveVersion() + ' abriu · ' + (spConnected() ? (spBlocked() ? 'Spotify conectado, bloqueado sem Premium' : 'Spotify conectado') : 'Spotify ainda não conectado'));
+  function handlePreviewCard() {
+    try {
+      if (!window.tizen || !tizen.application) return;
+      var req = tizen.application.getCurrentApplication().getRequestedAppControl();
+      if (!req || !req.appControl || !req.appControl.data) return;
+      var data = req.appControl.data, txt = '', i, j;
+      for (i = 0; i < data.length; i++) {
+        var vals = data[i].value || [];
+        for (j = 0; j < vals.length; j++) txt += ' ' + vals[j];
+      }
+      var m = /"(?:screen|tab)"\s*:\s*"(home|search|library|ext|now|settings)"/.exec(txt) ||
+        /\b(home|search|library|ext|now|settings)\b/.exec(txt);
+      if (m) { logEvent('app', 'Cartão do Smart Hub abriu: ' + m[1]); go(m[1]); }
+    } catch (e) {}
+  }
+  window.addEventListener('appcontrol', handlePreviewCard);
   if (spConnected() || prefs().onboarded) go('home'); else renderWelcome();
+  handlePreviewCard();
   if (spConnected() && spBlocked()) syncBadge('Spotify sem Premium · playlists públicas pelo embed');
   else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();

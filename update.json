@@ -1,11 +1,11 @@
 {
-  "version": "0.16.0",
+  "version": "0.17.0",
   "released": "2026-12-23",
-  "notes": "Interface menor e mais facil de enxergar e mexer, referencia Spotify TV: biblioteca estreita, capas menores e mais itens na tela. Foco nao some mais: navegacao por geometria com limites, memoria de foco apos carregar e rolagem que mostra o item focado inteiro.",
+  "notes": "Voltar duas vezes para sair (primeiro clique avisa Clique mais uma vez para sair). Inicio igual a foto Spotify TV: hero da playlist com capa de fundo, grade rapida 4x2 e Jump back in. Cartoes Smart Hub atualizados (4 cartoes, clique abre a tela certa); cartao/icone novos so aparecem instalando o .wgt v0.17.0 uma vez pelo PC.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "dda204c9b2adfaadea36c9e1fbd9bbb30b233642e098ef068e55b84c95475993",
-  "cssSha256": "587b5ca5e8c01b2cec97aba820a69af465aa7c20fdcce78c489e9562ce706c22",
+  "codeSha256": "abbfa72a61d86f0aaa8422f3babb8dd39cc1b1cbcd5e271ab5c4899ed60998cd",
+  "cssSha256": "6ec0cfebfbcfbaeab90cbe79202bb36f8a0827e26265c54f0197cda80083b414",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"
