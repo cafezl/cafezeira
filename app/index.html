@@ -24,7 +24,7 @@
    local, roda eles; senao, roda o pacote. Se o codigo baixado falhar,
    volta para o pacote sozinho. */
 (function () {
-  var BASE = '0.29.0'; /* versao DESTE pacote: OTA guardado so roda se for MAIOR que o pacote instalado */
+  var BASE = '0.30.0'; /* versao DESTE pacote: OTA guardado so roda se for MAIOR que o pacote instalado */
   function cmp(a, b) {
     var pa = String(a || '0').split('.'), pb = String(b || '0').split('.'), i, x, y;
     for (i = 0; i < 3; i++) { x = parseInt(pa[i], 10) || 0; y = parseInt(pb[i], 10) || 0;

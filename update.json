@@ -1,16 +1,16 @@
 {
-  "version": "0.29.0",
+  "version": "0.30.0",
   "released": "2026-12-23",
-  "notes": "IMPORTANTE: capa do Spotify com a foto que voce mandou. E nenhuma musica fica parada sem tocar: se nao tocar, troca de fonte e PULA sozinha p/ proxima, com o motivo no Registro. Atualiza pelo botao, sem CMD.",
+  "notes": "IMPORTANTE: icone da barra da TV com a foto do Spotify que voce mandou. Icone so troca instalando o pacote completo pelo CMD uma vez - abre o link/QR e instala por cima, sem apagar nada.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
   "codeUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js",
   "cssUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css",
-  "codeSha256": "cb621eb30ded66e7ab2b1989659d56ffac455008034e8668e6fb575917ebe29f",
+  "codeSha256": "0f49ff1bbca4994920a5cb768bc099fc2e9a184548d4052b838075a957e83b51",
   "cssSha256": "6dc500f25e605efd9e9cb7b662601e4ea55033f7f2dab6dee5ac8e679afcd0bf",
-  "requiresWgt": false,
+  "requiresWgt": true,
   "wgtUrl": "https://cafezl.github.io/cafezeira/download.html",
-  "wgtFile": "Cafezeira-Tizen-v0.29.0.wgt",
-  "wgtSha256": "599920b19962f840fc588629ed9b449e9b7ce2ca059f9d4079307d4533e92a91",
+  "wgtFile": "Cafezeira-Tizen-v0.30.0.wgt",
+  "wgtSha256": "89ebeeb81e2a8e1a852e839ecfbf5ba5aaa0bd37e468d27e818ff3c6a83b4947",
   "minBaseVersion": "0.7.3"
 }

@@ -1,4 +1,8 @@
-/* Cafezeira Tizen v0.29.0
+/* Cafezeira Tizen v0.30.0
+   v0.30.0: ICONE da barra da TV = foto do Spotify enviada pelo
+   Uriel (logo verde no preto), 512x423 contido sem esticar em
+   fundo preto. Icone so troca instalando o pacote completo pelo
+   CMD uma vez (auto-update nao troca icone/config).
    v0.29.0: capa do Spotify = foto enviada pelo Uriel (logo verde no
    preto) nos cartoes/conectar/extensao e em item Spotify sem capa.
    NENHUMA musica fica sem tocar parada: resolver com prazo, erro/
@@ -187,7 +191,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.29.0';
+  var APP_VERSION = '0.30.0';
   /* Capa do Spotify: foto EXATA enviada pelo Uriel em 2026-12-23,
      embutida (base64) p/ ir no auto-update e no pacote, sem depender
      de hospedar binario. Fundo preto, contida, sem esticar. */
