@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.7.2 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.7.3 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -6,7 +6,11 @@
    spotify-config.json (Pages); se ainda nao houver, o QR abre connect.html
    no celular, onde o Client ID e colado uma vez e devolvido a TV junto do
    codigo OAuth PKCE. Nada e digitado na TV. Temas Cafezeira/Cafezitos,
-   extensao SnapTube (baixar equivalente) e audio ate 320 kbps. */
+   extensao SnapTube (baixar equivalente) e audio ate 320 kbps.
+   v0.7.3: Client ID publico no Pages; se a API bloquear sem Premium do
+   dono do app (403), avisa e usa YouTube/radio/cache sem API. Auto-
+   atualizacao por update.json no Pages: aviso + botao Atualizar baixa
+   JS/CSS novos, valida e aplica sozinho ao reiniciar o app. */
 (function () {
   'use strict';
   var audio = document.getElementById('audio');
@@ -27,6 +31,9 @@
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var lists = {}, pollTimer = null;
+  var APP_VERSION = '0.7.3';
+  var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
+  var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
     ['#5e4a8f','#8f4a32'],['#4a558f','#8f6426'],['#3d6b8f','#8f7a26'],['#357a8f','#7a7a35'],
     ['#357a7a','#6b7a32'],['#357a6b','#5c7a3d'],['#4a7a4a','#8f5a4e']];
@@ -179,6 +186,38 @@
   function sp() { return store('cafezeira_spotify') || {}; }
   function spSave(patch) { var s = sp(), k; for (k in patch) if (patch.hasOwnProperty(k)) s[k] = patch[k]; store('cafezeira_spotify', s); return s; }
   function spConnected() { var s = sp(); return !!(s.refresh || s.access); }
+  /* App do Spotify em modo desenvolvimento exige Premium ativo do DONO
+     do app; sem isso a API devolve 403 e a biblioteca nao sincroniza.
+     Nao e culpa da conta de quem ouve: avisamos e seguimos sem API
+     (YouTube equivalente, radio, favoritos/recentes/downloads e o
+     cache ja salvo continuam tocando). */
+  function spBlocked() { return !!sp().apiBlocked; }
+  function spBlockText() {
+    return 'Spotify bloqueado sem Premium: o app do Cafezeira esta em modo ' +
+      'desenvolvimento e o Spotify exige Premium ativo do dono do app para ' +
+      'liberar a biblioteca. Sem isso, uso o modo sem API: busca e play pelo ' +
+      'YouTube, radio ao vivo, favoritos, recentes, downloads e o que ja ' +
+      'estiver salvo nesta TV.';
+  }
+  function spNoticeHtml() {
+    return spBlocked() ? '<div class="notice">⚠️ ' + esc(spBlockText()) + '</div>' : '';
+  }
+  function spErrText(d) {
+    if (!d) return '';
+    if (d.error && d.error.message) return String(d.error.message);
+    if (d.error_description) return String(d.error_description);
+    if (typeof d.error === 'string') return d.error;
+    return '';
+  }
+  function spIsBlock(status, d) {
+    if (status !== 403) return false;
+    return /premium|developer|not registered|allowlist|registered in|quota|forbidden/i.test(spErrText(d));
+  }
+  function spMarkBlocked() {
+    if (!spBlocked()) { spSave({ apiBlocked: true, apiBlockedAt: Date.now() }); homeCache = null; }
+    syncBadge('Spotify bloqueado sem Premium · modo sem API');
+  }
+  function spClearBlocked() { if (spBlocked()) spSave({ apiBlocked: false, apiBlockedAt: 0 }); }
   function spToken(cb) {
     var s = sp();
     if (s.access && s.expires && s.expires > Date.now() + 60000) { cb(s.access); return; }
@@ -189,19 +228,21 @@
       function (d) {
         spSave({ access: d.access_token, expires: Date.now() + (d.expires_in || 3600) * 1000, refresh: d.refresh_token || s.refresh });
         cb(d.access_token);
-      }, function () { cb(null); });
+      }, function (status, d) { if (spIsBlock(status, d)) spMarkBlocked(); cb(null); });
   }
   function spApiM(method, path, ok, fail) {
     spToken(function (tok) {
       if (!tok) { fail(401); return; }
       xhr2(method, 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + tok }, null,
-        function (d) { ok(d); },
-        function (status) {
+        function (d) { spClearBlocked(); ok(d); },
+        function (status, data) {
+          if (spIsBlock(status, data)) spMarkBlocked();
           if (status === 401) { spSave({ access: null, expires: 0 }); spToken(function (t2) {
-            if (!t2) { fail(401); return; }
+            if (!t2) { fail(401, data); return; }
             xhr2(method, 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + t2 }, null,
-              function (d) { ok(d); }, function (s2) { fail(s2); });
-          }); } else fail(status);
+              function (d) { spClearBlocked(); ok(d); },
+              function (s2, d2) { if (spIsBlock(s2, d2)) spMarkBlocked(); fail(s2, d2); });
+          }); } else fail(status, data);
         });
     });
   }
@@ -284,6 +325,8 @@
   }
   function syncSpotify(manual, done) {
     if (syncRunning || !ext().spotify || !spConnected()) { if (done) done(false); return; }
+    if (spBlocked() && !manual) { syncBadge('Spotify bloqueado sem Premium · modo sem API'); if (done) done(false); return; }
+    if (manual) spClearBlocked(); /* tentar de novo: Premium pode ter voltado */
     syncRunning = true; syncBadge('⟳ Sincronizando Spotify…');
     var before = sigOf(spCache()), patch = {}, pending = 7, hadError = 0, scopeError = false;
     function fin() {
@@ -292,9 +335,11 @@
       patch.lastSync = Date.now();
       var c = spCacheSave(patch);
       var changed = sigOf(c) !== before;
-      syncBadge(scopeError ? 'Spotify: reconecte p/ novas permissões' :
+      if (!spBlocked() && scopeError && hadError >= 5 && !Object.keys(patch).length) spMarkBlocked();
+      syncBadge(spBlocked() ? 'Spotify bloqueado sem Premium · modo sem API' :
+        scopeError ? 'Spotify: reconecte p/ novas permissões' :
         'Spotify sincronizado ' + lastSyncStr());
-      if (changed || manual) rerenderPreservingFocus();
+      if (changed || manual || spBlocked()) rerenderPreservingFocus();
       if (done) done(changed);
     }
     function err(st) { hadError++; if (st === 403) scopeError = true; }
@@ -347,16 +392,16 @@
   function scheduleSync() {
     if (syncTimer) clearInterval(syncTimer);
     var min = prefs().syncMin;
-    if (!min || !ext().sync) return;
+    if (!min || !ext().sync || spBlocked()) return;
     syncTimer = setInterval(function () { syncSpotify(false); }, min * 60000);
   }
   function syncIfStale() {
     var c = spCache();
-    if (ext().sync && spConnected() && (!c.lastSync || Date.now() - c.lastSync > 60000)) syncSpotify(false);
+    if (ext().sync && spConnected() && !spBlocked() && (!c.lastSync || Date.now() - c.lastSync > 60000)) syncSpotify(false);
   }
   /* Seguir o Spotify: espelha o que esta tocando no celular/PC */
   function followTick() {
-    if (!ext().follow || !spConnected() || resolving) return;
+    if (!ext().follow || !spConnected() || spBlocked() || resolving) return;
     spApi('/me/player/currently-playing', function (d) {
       if (!d || !d.is_playing || !d.item) return;
       var t = spTrack(d.item);
@@ -372,7 +417,7 @@
     followTimer = setInterval(followTick, 15000);
   }
   function spLikeSync(it, like) {
-    if (!it.spotifyId || !spConnected()) return;
+    if (!it.spotifyId || !spConnected() || spBlocked()) return;
     spApiM(like ? 'PUT' : 'DELETE', '/me/tracks?ids=' + it.spotifyId, function () {
       var c = spCache(), liked = c.liked || [], i, found = false;
       for (i = 0; i < liked.length; i++) if (liked[i].spotifyId === it.spotifyId) found = true;
@@ -569,6 +614,98 @@
       }, function () {});
   }
 
+  /* ================= auto-atualizacao (manifest no Pages) =================
+     Igual ao Revera: aviso quando ha versao nova + botao Atualizar.
+     O manifest update.json mora no GitHub Pages; ao atualizar, a TV
+     baixa o JS/CSS novos da vitrine, valida versao/origem/hash, guarda
+     no armazenamento local e aplica sozinha ao reiniciar -- sem baixar
+     outro .wgt na mao. Pacote completo (.wgt) so quando o manifest
+     marcar requiresWgt (icone/config novos): ai mostra QR/link, porque
+     instalar pacote na Tizen exige PC/sdb, o app nao se instala. */
+  function cmpVer(a, b) {
+    var pa = String(a || '0').split('.'), pb = String(b || '0').split('.'), i, x, y;
+    for (i = 0; i < 3; i++) { x = parseInt(pa[i], 10) || 0; y = parseInt(pb[i], 10) || 0;
+      if (x !== y) return x > y ? 1 : -1; }
+    return 0;
+  }
+  function effectiveVersion() {
+    var o = store('cafezeira_ota');
+    return (o && o.version && cmpVer(o.version, APP_VERSION) > 0) ? o.version : APP_VERSION;
+  }
+  function sha256HexUtf8(text) {
+    var bin = sha256(unescape(encodeURIComponent(text))), out = '', i;
+    for (i = 0; i < bin.length; i++) out += ('0' + bin.charCodeAt(i).toString(16)).slice(-2);
+    return out;
+  }
+  function renderUpdateBanner() {
+    var el = document.getElementById('updatebanner'); if (!el) return;
+    var dismissed = store('cafezeira_update_dismissed');
+    if (!updateInfo || cmpVer(updateInfo.version, effectiveVersion()) <= 0 || dismissed === updateInfo.version) {
+      el.innerHTML = ''; el.className = 'hidden'; return;
+    }
+    el.className = '';
+    el.innerHTML = '<span class="ub-txt">⬆️ Nova versão do Cafezeira: <b>v' + esc(updateInfo.version) + '</b>' +
+      (updateInfo.notes ? ' · ' + esc(updateInfo.notes) : '') + '</span>' +
+      '<span class="ub-btn foc" data-act="update-now">Atualizar</span>' +
+      '<span class="ub-x foc" data-act="update-dismiss">Depois</span>';
+  }
+  function checkUpdate(manual) {
+    xhrFast(UPDATE_URL + '?v=' + Date.now(), 8000, function (m) {
+      if (m && m.version && cmpVer(m.version, effectiveVersion()) > 0) {
+        updateInfo = m; updateMsg = '';
+        renderUpdateBanner();
+        if (manual && tab === 'settings') renderSettings();
+      } else {
+        updateInfo = null; renderUpdateBanner();
+        if (manual) { updateMsg = 'Você já está na versão mais nova (v' + effectiveVersion() + ').'; if (tab === 'settings') renderSettings(); }
+      }
+    }, function () {
+      if (manual) { updateMsg = 'Não consegui verificar atualização agora (sem resposta da vitrine).'; if (tab === 'settings') renderSettings(); }
+    });
+  }
+  function applyUpdate() {
+    if (!updateInfo) { checkUpdate(true); return; }
+    var m = updateInfo;
+    if (m.requiresWgt) { renderUpdateWgt(m); return; }
+    var codeUrl = m.codeUrl || 'https://cafezl.github.io/cafezeira/app/js/app.js';
+    var cssUrl = m.cssUrl || 'https://cafezl.github.io/cafezeira/app/css/style.css';
+    if (codeUrl.indexOf('https://cafezl.github.io/cafezeira/') !== 0 ||
+        cssUrl.indexOf('https://cafezl.github.io/cafezeira/') !== 0) {
+      updateMsg = 'Atualização recusada: endereço fora da vitrine oficial.'; renderSettings(); return;
+    }
+    updateMsg = 'Baixando atualização v' + m.version + '…';
+    if (tab === 'settings') renderSettings(); else syncBadge(updateMsg);
+    xhr2('GET', codeUrl + '?v=' + Date.now(), null, null, function (d, st, code) {
+      code = String(code || '');
+      var okCode = code.length > 10000 && code.indexOf('Cafezeira Tizen v' + m.version) >= 0 &&
+        (!m.codeSha256 || sha256HexUtf8(code) === m.codeSha256);
+      if (okCode) { try { new Function(code); } catch (e) { okCode = false; } }
+      if (!okCode) { updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.'; if (tab === 'settings') renderSettings(); return; }
+      xhr2('GET', cssUrl + '?v=' + Date.now(), null, null, function (d2, st2, css) {
+        css = String(css || '');
+        if (css.length < 1000 || (m.cssSha256 && sha256HexUtf8(css) !== m.cssSha256)) {
+          updateMsg = 'Atualização não aplicada: visual novo não passou na conferência.';
+          if (tab === 'settings') renderSettings(); return;
+        }
+        store('cafezeira_ota', { version: m.version, js: code, css: css, at: Date.now() });
+        updateMsg = 'Atualizado para v' + m.version + '! Reiniciando o Cafezeira…';
+        syncBadge(updateMsg);
+        if (tab === 'settings') renderSettings();
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, 1200);
+      }, function () { updateMsg = 'Não consegui baixar o visual da atualização.'; if (tab === 'settings') renderSettings(); });
+    }, function () { updateMsg = 'Não consegui baixar a atualização. Tente de novo.'; if (tab === 'settings') renderSettings(); });
+  }
+  function renderUpdateWgt(m) {
+    stopPoll(); tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
+    var url = m.wgtUrl || 'https://cafezl.github.io/cafezeira/';
+    page.innerHTML = '<div class="greet">Atualizar para v' + esc(m.version) + '</div>' +
+      '<div class="about">Esta versão muda o pacote inteiro (ícone/configuração), então precisa instalar o <b>.wgt</b> uma vez pelo PC, igual à primeira instalação — a Tizen não deixa o app se instalar sozinho.<br><br>' +
+      'Aponte o celular para o QR ou abra:<br><b>' + esc(url) + '</b></div>' +
+      '<div class="pair"><div class="pair-qr">' + qrImg(url, 320) + '</div></div>' +
+      '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
+    focusFirst('.setrow');
+  }
+
   /* ================= telas ================= */
   function heroHtml() {
     var feat = current || recents()[0] || favs()[0] || null;
@@ -596,7 +733,7 @@
   function renderHome() {
     var e = ext();
     var head = '<div class="greet">' + greeting() + '</div><div class="greet-sub">Cafezeira' +
-      (e.spotify && spConnected() ? ' · Spotify sincronizado ' + lastSyncStr() : '') + (e.radio ? ' · rádio ao vivo' : '') + ' · letras na sua Samsung</div>';
+      (e.spotify && spConnected() ? (spBlocked() ? ' · Spotify bloqueado sem Premium · modo sem API' : ' · Spotify sincronizado ' + lastSyncStr()) : '') + (e.radio ? ' · rádio ao vivo' : '') + ' · letras na sua Samsung</div>' + spNoticeHtml();
     var c = spCache(), spHtml = '';
     if (e.spotify && spConnected()) {
       spHtml = shelfHtml('Suas playlists do Spotify', c.playlists, 'sp-pl') +
@@ -605,7 +742,7 @@
         shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
         shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
         shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
-      if (!spHtml) spHtml = '<div class="loading">Sincronizando sua biblioteca do Spotify…</div>';
+      if (!spHtml) spHtml = spBlocked() ? '' : '<div class="loading">Sincronizando sua biblioteca do Spotify…</div>';
     }
     /* Nunca tela branca: hero + cache local na hora; skeleton no maximo
        2,5s e ja cai para atalhos/recentes se a rede demorar. */
@@ -641,16 +778,17 @@
   function renderLibrary() {
     var e = ext(), f = favs(), r = recents();
     var h = '<div class="greet">Biblioteca</div><div id="lib-sp"></div>';
+    h += spNoticeHtml();
     if (e.spotify && !spConnected())
-      h += '<div class="setrow foc" data-act="sp-setup"><div class="t">Conectar Spotify</div><div class="s">Suas playlists e curtidas aqui, login pelo celular</div></div>';
+      h += '<div class="setrow foc" data-act="sp-setup"><div class="t">Conectar Spotify</div><div class="s">Suas playlists e curtidas aqui, login pelo celular. Aviso: sem Premium do dono do app, a API bloqueia e vale o modo sem API (YouTube/rádio)</div></div>';
     if (!f.length && !r.length && !spConnected())
       h += '<div class="empty">Nada por aqui ainda.<br>Busque uma música ou toque uma rádio e aperte ♥ para favoritar.</div>';
     h += shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
       (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
     if (e.spotify && spConnected()) {
       var c = spCache();
-      h = '<div class="greet">Biblioteca</div><div class="greet-sub">Spotify sincronizado ' + lastSyncStr() +
-        ' · atualiza sozinho</div>' +
+      h = '<div class="greet">Biblioteca</div><div class="greet-sub">' +
+        (spBlocked() ? 'Spotify bloqueado sem Premium · mostrando cache e modo sem API' : 'Spotify sincronizado ' + lastSyncStr() + ' · atualiza sozinho') + '</div>' + spNoticeHtml() +
         shelfHtml('Playlists do Spotify', c.playlists, 'sp-pl') +
         shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
         shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
@@ -659,21 +797,40 @@
         shelfHtml('Artistas seguidos', c.artists, 'sp-followed') +
         shelfHtml('Favoritos nesta TV', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
         (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
-      if (!c.playlists) h += '<div class="loading">Sincronizando…</div>';
+      if (!c.playlists && !spBlocked()) h += '<div class="loading">Sincronizando…</div>';
+      if (spBlocked()) h += '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar no YouTube (sem API)</div><div class="s">Funciona sem Spotify: música, rádio e favoritos continuam</div></div>';
     }
     page.innerHTML = h; focusFirst('.card') || focusFirst('.setrow');
     syncIfStale();
   }
 
-  function renderTrackList(title, items, listId) {
+  function renderTrackList(title, items, listId, sub) {
     stopPoll(); backFn = function () { go('library'); };
     lists[listId] = items;
     var h = '<div class="greet">' + esc(title) + '</div><div class="greet-sub">' + items.length +
-      ' faixas · toca pelo equivalente no YouTube, sem DRM</div><div class="tlist">', i;
+      ' faixas · ' + esc(sub || 'toca pelo equivalente no YouTube, sem DRM') + '</div><div class="tlist">', i;
     for (i = 0; i < items.length; i++) h += rowHtml(items[i], i, listId);
     page.innerHTML = h + '</div>'; page.scrollTop = 0; focusFirst('.trow');
   }
+  function ytFallbackList(title, query) {
+    /* Sem API do Spotify: acha o equivalente no YouTube pelo nome. */
+    page.innerHTML = '<div class="greet">' + esc(title) + '</div>' + spNoticeHtml() +
+      '<div class="loading">Buscando equivalente no YouTube (modo sem API)…</div>';
+    focusFirst('.tab.active');
+    ytSearchAll(query, function (cands) {
+      var out = [], i;
+      for (i = 0; i < Math.min(cands.length, 20); i++)
+        out.push({ kind: 'track', videoId: cands[i].videoId, name: cands[i].title, sub: cands[i].author,
+          artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
+      if (out.length) renderTrackList(title, out, 'yt-fallback', 'equivalente no YouTube, sem API do Spotify');
+      else page.innerHTML = '<div class="greet">' + esc(title) + '</div>' + spNoticeHtml() +
+        '<div class="empty">Não achei equivalente agora. Tente Buscar → Música · YouTube, ou uma rádio.</div>' +
+        '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar música</div></div>';
+      focusFirst('.trow') || focusFirst('.setrow');
+    });
+  }
   function openPlaylist(pl) {
+    if (spBlocked()) { ytFallbackList(pl.name, pl.name + ' playlist'); return; }
     page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="loading">Carregando faixas do Spotify…</div>';
     focusFirst('.tab.active');
     var items = [];
@@ -683,39 +840,51 @@
         if (d.next && items.length < 300) pageFetch(offset + 100);
         else renderTrackList(pl.name, items, 'pl-' + pl.playlistId);
       }, function () {
+        if (spBlocked()) { ytFallbackList(pl.name, pl.name + ' playlist'); return; }
         page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="empty">Não consegui carregar. ' +
-          'Playlist editorial do Spotify pode estar bloqueada para apps; tente uma sua.</div>';
+          'Playlist editorial do Spotify pode estar bloqueada para apps; tente uma sua, ou busque no YouTube.</div>' +
+          '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar no YouTube</div></div>';
+        focusFirst('.setrow');
       });
     }
     pageFetch(0);
   }
 
   function openAlbum(al) {
+    if (spBlocked()) { ytFallbackList(al.name, (al.sub || '') + ' ' + al.name + ' album'); return; }
     page.innerHTML = '<div class="greet">' + esc(al.name) + '</div><div class="loading">Carregando faixas…</div>';
     focusFirst('.tab.active');
     spApi('/albums/' + al.albumId + '/tracks?limit=50', function (d) {
       var items = spTracks(d.items, false), i;
       for (i = 0; i < items.length; i++) { if (!items[i].img) items[i].img = al.img; if (!items[i].album) items[i].album = al.name; }
       renderTrackList(al.name, items, 'al-' + al.albumId);
-    }, function () { page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>'; });
+    }, function () {
+      if (spBlocked()) { ytFallbackList(al.name, (al.sub || '') + ' ' + al.name + ' album'); return; }
+      page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>';
+    });
   }
   function openArtist(ar) {
+    if (spBlocked()) { ytFallbackList(ar.name, ar.name + ' official audio'); return; }
     page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div><div class="loading">Carregando mais ouvidas…</div>';
     focusFirst('.tab.active');
     spApi('/artists/' + ar.artistId + '/top-tracks?market=BR', function (d) {
       renderTrackList(ar.name + ' — mais ouvidas', spTracks(d.tracks, false), 'ar-' + ar.artistId);
-    }, function () { page.innerHTML = '<div class="empty">Não consegui carregar o artista.</div>'; });
+    }, function () {
+      if (spBlocked()) { ytFallbackList(ar.name, ar.name + ' official audio'); return; }
+      page.innerHTML = '<div class="empty">Não consegui carregar o artista.</div>';
+    });
   }
 
   /* ---------- busca ---------- */
   var KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
   function renderSearch() {
     var e = ext();
+    if (searchMode === 'spotify' && (spBlocked() || !spConnected())) searchMode = 'music';
     var modes = '<div id="modes">' +
       '<div class="mode foc' + (searchMode === 'music' ? ' on' : '') + '" data-act="mode" data-id="music">Música · YouTube</div>' +
-      (e.spotify && spConnected() ? '<div class="mode foc' + (searchMode === 'spotify' ? ' on' : '') + '" data-act="mode" data-id="spotify">Spotify</div>' : '') +
+      (e.spotify && spConnected() && !spBlocked() ? '<div class="mode foc' + (searchMode === 'spotify' ? ' on' : '') + '" data-act="mode" data-id="spotify">Spotify</div>' : '') +
       (e.radio ? '<div class="mode foc' + (searchMode === 'radio' ? ' on' : '') + '" data-act="mode" data-id="radio">Rádio</div>' : '') + '</div>';
-    var h = modes + '<div id="search-box">' + (searchText ? esc(searchText) : '<span class="ph">Buscar…</span>') + '<span class="cursor">|</span></div><div id="kbd">', i;
+    var h = (spBlocked() ? spNoticeHtml() : '') + modes + '<div id="search-box">' + (searchText ? esc(searchText) : '<span class="ph">Buscar…</span>') + '<span class="cursor">|</span></div><div id="kbd">', i;
     for (i = 0; i < KEYS.length; i++) h += '<div class="key foc" data-act="key" data-k="' + KEYS[i] + '">' + KEYS[i] + '</div>';
     h += '<div class="key wide foc" data-act="key" data-k=" ">Espaço</div>' +
       '<div class="key wide foc" data-act="key" data-k="DEL">Apagar</div>' +
@@ -724,17 +893,20 @@
     page.innerHTML = h; focusFirst('.key');
   }
   function resultsHtml() {
-    if (!searchResults.length) return '<div class="srow"><small>Digite e aperte Buscar.</small></div>';
+    var note = searchNotice ? '<div class="notice">' + esc(searchNotice) + '</div>' : '';
+    if (!searchResults.length) return note + '<div class="srow"><small>Digite e aperte Buscar.</small></div>';
     lists.search = searchResults;
-    var h = '', i;
-    for (i = 0; i < Math.min(searchResults.length, 10); i++)
+    var h = note, i;
+    for (i = 0; i < Math.min(searchResults.length, 10); i++) {
       var ract = searchResults[i].kind === 'playlist' ? 'open-playlist' : searchResults[i].kind === 'album' ? 'open-album' : searchResults[i].kind === 'artist' ? 'open-artist' : 'play';
       h += '<div class="srow foc" data-act="' + ract + '" data-list="search" data-idx="' + i + '">' + esc(searchResults[i].name) +
         '<small>' + esc(searchResults[i].sub || '') + (searchResults[i].duration ? ' · ' + fmtDur(searchResults[i].duration) : '') + '</small></div>';
+    }
     return h;
   }
   function doSearch() {
     if (!searchText) return;
+    searchNotice = '';
     var el = document.getElementById('search-results');
     if (el) el.innerHTML = '<div class="srow"><small>Buscando…</small></div>';
     function done(list) {
@@ -757,7 +929,18 @@
           for (i = 0; i < pls.length; i++) { a = pls[i]; if (a) out.push({ kind: 'playlist', playlistId: a.id, name: a.name,
             img: a.images && a.images.length ? a.images[0].url : '', sub: 'Playlist · ' + (a.tracks ? a.tracks.total : 0) + ' faixas' }); }
           done(out);
-        }, function () { done([]); });
+        }, function () {
+          /* API bloqueada/sem Premium: mesma busca, pelo YouTube. */
+          searchNotice = 'Spotify bloqueado sem Premium — mostrando equivalente do YouTube (modo sem API).';
+          searchMode = 'music';
+          ytSearchAll(searchText, function (cands) {
+            var out = [], i;
+            for (i = 0; i < Math.min(cands.length, 20); i++)
+              out.push({ kind: 'track', videoId: cands[i].videoId, name: cands[i].title, sub: cands[i].author,
+                artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
+            done(out);
+          });
+        });
     else {
       ytSearchAll(searchText, function (cands) {
         var out = [], i;
@@ -782,9 +965,9 @@
     var e = ext(), s = sp();
     return [
       { id: 'spotify', name: 'Cafezeira Spotify Pro', author: 'cafezl', version: 'v2.0', on: e.spotify,
-        desc: 'Extensão própria do Cafezeira: playlists, curtidas, mais ouvidas, recentes, álbuns e artistas do seu Spotify na TV, sincronizando sozinha. Login pelo celular com QR/link, sem digitar senha aqui, desconectar apaga tudo. Toca pelo equivalente no YouTube em até 320 kbps, sem DRM.',
+        desc: 'Extensão própria do Cafezeira: playlists, curtidas, mais ouvidas, recentes, álbuns e artistas do seu Spotify na TV, sincronizando sozinha. Login pelo celular com QR/link, sem digitar senha aqui, desconectar apaga tudo. Aviso: sem Premium do dono do app a API bloqueia (403) e vale o modo sem API — YouTube, rádio e cache. Toca pelo equivalente no YouTube em até 320 kbps, sem DRM.',
         tags: '<span>#cafezeira</span><span>#spotify</span><span>#sync</span><span>#320kbps</span>',
-        extra: spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado' },
+        extra: spBlocked() ? 'bloqueado sem Premium · modo sem API' : spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado' },
       { id: 'yt', name: 'YouTube Music equivalente', author: 'cafezl', version: 'v1.0', on: e.yt,
         desc: 'Toca o áudio equivalente do YouTube/YT Music via instâncias públicas Piped/Invidious, sem login e sem DRM. Se uma instância cair, tenta a próxima.',
         tags: '<span>#youtube-music</span><span>#streaming</span>', extra: '' },
@@ -793,7 +976,7 @@
         tags: '<span>#radio</span><span>#ao-vivo</span>', extra: '' },
       { id: 'sync', name: 'Sincronização Spotify', author: 'cafezl', version: 'v1.0', on: e.sync,
         desc: 'Mantém playlists, curtidas, mais ouvidas, recentes, álbuns e artistas sempre atualizados nesta TV, sozinho. Curtir aqui sincroniza de volta para o Spotify.',
-        tags: '<span>#sync</span><span>#biblioteca</span>', extra: 'última ' + lastSyncStr() },
+        tags: '<span>#sync</span><span>#biblioteca</span>', extra: spBlocked() ? 'pausada: bloqueado sem Premium' : 'última ' + lastSyncStr() },
       { id: 'follow', name: 'Spotify Connect e controle pelo celular', author: 'cafezl', version: 'v1.0', on: e.follow,
         desc: 'Sincroniza a reprodução com a sua conta para você controlar a TV pelo celular no Wi-Fi: trocou a música lá, toca aqui pelo equivalente.',
         tags: '<span>#spotify-connect</span><span>#celular</span>', extra: '' },
@@ -962,7 +1145,7 @@
     /* Desconecta de verdade: tokens, usuario, Client ID antigo e cache.
        O proximo pareamento comeca do zero pelo link/QR novo. */
     spSave({ access: null, refresh: null, expires: 0, user: '', clientId: '',
-      pkceVerifier: '', pkceTopic: '' });
+      pkceVerifier: '', pkceTopic: '', apiBlocked: false, apiBlockedAt: 0 });
     homeCache = null;
     try { localStorage.removeItem('cafezeira_sp_cache'); } catch (e) {}
   }
@@ -972,9 +1155,13 @@
     var s = sp();
     var h = '<div class="greet">Spotify</div>';
     if (msg) h += '<div class="notice">' + esc(msg) + '</div>';
+    h += spNoticeHtml();
+    h += '<div class="notice">⚠️ Aviso Premium: o Spotify exige Premium ativo do <b>dono do app</b> para liberar a biblioteca em modo desenvolvimento. Sem isso, o login pode até entrar, mas a API bloqueia (403) — aí o Cafezeira avisa e segue no modo sem API: YouTube, rádio, favoritos e cache, sem travar.</div>';
     if (spConnected()) {
       h += '<div class="about">Conectado' + (s.user ? ' como <b>' + esc(s.user) + '</b>' : '') +
-        '.<br>Playlists e curtidas estão na Biblioteca e no Início, sincronizando sozinhas. Tocar busca o equivalente no YouTube, sem DRM.</div>' +
+        (spBlocked() ? '.<br>A API está bloqueada sem Premium, então a biblioteca não sincroniza agora — o que já está salvo continua tocando pelo YouTube.</div>'
+          : '.<br>Playlists e curtidas estão na Biblioteca e no Início, sincronizando sozinhas. Tocar busca o equivalente no YouTube, sem DRM.</div>') +
+        (spBlocked() ? '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar no YouTube (sem API)</div><div class="s">Modo sem API, funciona agora</div></div>' : '') +
         '<div class="setrow foc" data-act="sp-connect"><div class="t">Reconectar com QR</div><div class="s">Novo pareamento pelo celular</div></div>' +
         '<div class="setrow foc" data-act="sp-disconnect"><div class="t">Desconectar tudo</div><div class="s">Apaga tokens, usuário e o cliente antigo desta TV</div></div>' +
         '<div class="about">Para tirar o acesso antigo também na sua conta Spotify, abra no celular:<br><b>spotify.com/account/apps</b> e remova o app antigo.<br>Link novo de conexão:<br><b>cafezl.github.io/cafezeira/connect.html</b></div>';
@@ -1069,8 +1256,14 @@
           if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return; }
           spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
               client_id: sp().clientId, code_verifier: sp().pkceVerifier },
-            function () { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); },
-            function () { renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.'); });
+            function () {
+              if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
+              else { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); }
+            },
+            function (status, d) {
+              if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
+              else renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.');
+            });
         }, function () {});
     }, 3000);
   }
@@ -1205,9 +1398,13 @@
       '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela da TV à noite enquanto a música continua. Aperte qualquer tecla do controle para acordar.</div></div>' +
       '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
       (spConnected()
-        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.7.2' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
-        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.7.2 · login pelo celular com QR</div></div>') +
-      '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
+        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v' + effectiveVersion() + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + (spBlocked() ? ' · bloqueado sem Premium' : '') + '</div></div>'
+        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v' + effectiveVersion() + ' · login pelo celular com QR · sem Premium do dono, vale o modo sem API</div></div>') +
+      (updateInfo && cmpVer(updateInfo.version, effectiveVersion()) > 0
+        ? '<div class="setrow foc" data-act="update-now"><span class="v">v' + esc(updateInfo.version) + '</span><div class="t">⬆️ Atualizar o Cafezeira</div><div class="s">Nova versão disponível' + (updateInfo.notes ? ': ' + esc(updateInfo.notes) : '') + ' — baixa e aplica sozinho</div></div>'
+        : '<div class="setrow foc" data-act="update-check"><span class="v">v' + effectiveVersion() + '</span><div class="t">Verificar atualização</div><div class="s">Procura versão nova na vitrine e avisa aqui</div></div>') +
+      (updateMsg ? '<div class="notice">' + esc(updateMsg) + '</div>' : '') +
+      '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">' + (spBlocked() ? 'Bloqueado sem Premium — tocar aqui tenta de novo; enquanto isso, modo sem API' : 'Playlists, curtidas, recentes, álbuns e artistas') + '</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
       '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
       '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
@@ -1219,13 +1416,13 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.7.2 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v' + effectiveVersion() + ' para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
       'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.<br><br>' +
-      'Novidades: Configurações e Loja de extensões iguais às do Revera, Início sem tela branca, login Spotify só por QR, temas Cafezeira e Cafezitos, SnapTube para baixar ' +
-      'o equivalente e áudio até 320 kbps quando a fonte permite.</div>' +
+      'Novidades: auto-atualização com aviso e botão Atualizar (manifest na vitrine, baixa e aplica sozinho), aviso de bloqueio sem Premium com modo sem API (YouTube/rádio/cache), ' +
+      'Configurações e Loja de extensões iguais às do Revera, Início sem tela branca, login Spotify só por QR, temas Cafezeira e Cafezitos, SnapTube e áudio até 320 kbps.</div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');
   }
@@ -1295,7 +1492,7 @@
       queue = queue.concat(list);
       playItem(queue[qIdx + 1], queue, qIdx + 1);
     }
-    if (it.artistId && spConnected())
+    if (it.artistId && spConnected() && !spBlocked())
       spApi('/artists/' + it.artistId + '/top-tracks?market=BR',
         function (d) { go2(spTracks(d.tracks, false)); }, function () { go2([]); });
     else if (it.artist || it.sub)
@@ -1336,6 +1533,9 @@
     else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
     else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
     else if (a === 'sync-now') { syncSpotify(true); }
+    else if (a === 'update-now') { applyUpdate(); }
+    else if (a === 'update-check') { updateMsg = 'Procurando atualização…'; renderSettings(); checkUpdate(true); }
+    else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); }
     else if (a === 'sync-interval') {
       var opts = [1, 5, 15, 30, 0], oi = opts.indexOf(prefs().syncMin);
       setPref('syncMin', opts[(oi + 1) % opts.length]); scheduleSync(); renderSettings();
@@ -1479,7 +1679,10 @@
   }
   applyTheme();
   go('home');
-  if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
+  if (spConnected() && spBlocked()) syncBadge('Spotify bloqueado sem Premium · modo sem API');
+  else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();
+  checkUpdate(false);
+  setInterval(function () { checkUpdate(false); }, 6 * 60 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) syncIfStale(); });
 })();

@@ -22,9 +22,10 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
 <body>
 <h1>☕ Cafe<span>zeira</span></h1>
 <p id="msg">Conectando sua TV ao Spotify…</p>
+<div class="card"><p style="margin-top:0"><strong>⚠️ Aviso Premium:</strong> o Spotify exige Premium ativo do <strong>dono do app</strong> para liberar a biblioteca em modo desenvolvimento. Sem isso, o login pode entrar mas a API bloqueia (403) — a TV avisa e segue no modo sem API: YouTube, rádio, favoritos e cache, sem travar.</p></div>
 
 <div class="card" id="setup">
-  <p style="margin-top:0"><strong>Primeira vez:</strong> o Spotify exige um “app” gratuito do dono do Cafezeira para liberar o login. É uma vez só — depois fica salvo neste celular e a TV nunca pede nada.</p>
+  <p style="margin-top:0"><strong>Primeira vez:</strong> o Spotify exige um “app” do dono do Cafezeira para liberar o login (o Client ID público já está na vitrine; esta colagem é só reserva). É uma vez só — depois fica salvo neste celular e a TV nunca pede nada.</p>
   <ol>
     <li>Toque no botão abaixo e entre com sua conta Spotify.</li>
     <li><strong>Create app</strong> → nome <code>Cafezeira</code>, marque <strong>Web API</strong>.</li>
@@ -91,8 +92,10 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
      entra direto, sem mostrar nada: QR -> Spotify -> TV conectada. */
   fetch('spotify-config.json?v=' + Date.now()).then(function (r) { return r.json(); }).then(function (cfg) {
     if (cfg && cfg.clientId) {
-      msg.textContent = 'Indo para o login oficial do Spotify…';
-      authorize(cfg.clientId);
+      /* Client ID publico ja cadastrado: nada para colar, so tocar.
+         Nao redireciona sozinho para dar tempo de ler o aviso Premium. */
+      input.value = cfg.clientId;
+      msg.textContent = 'Toque em Entrar com Spotify e autorize. A TV conecta sozinha.';
     } else if (!saved) {
       setup.style.display = 'block';
       msg.textContent = 'Quase lá: uma colagem única neste celular e a TV conecta sozinha.';

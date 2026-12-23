@@ -1,1 +1,1 @@
-{"clientId":""}
+{"clientId": "b16cc05ef01643b88b623f77cf305624", "premiumRequired": true, "note": "Client ID publico do Cafezeira. A API do Spotify em modo desenvolvimento exige Premium ativo do dono do app; sem isso a biblioteca pode retornar 403 e o Cafezeira usa YouTube/radio/cache."}

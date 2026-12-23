@@ -1,0 +1,12 @@
+{
+  "version": "0.7.3",
+  "released": "2026-12-23",
+  "notes": "Auto-atualização com aviso e botão Atualizar; aviso de bloqueio sem Premium com modo sem API (YouTube/rádio/cache); Client ID público já cadastrado.",
+  "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
+  "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
+  "codeSha256": "177a25d849c9da9bdd52f92ca4d3aca543a4e80d41d13ac5cb0467946b740b9f",
+  "cssSha256": "d802c69dbbd11e9ae7978ff0166c333d9a28a9b3740a1b4dbf1f31bd2514b0b7",
+  "requiresWgt": false,
+  "wgtUrl": null,
+  "minBaseVersion": "0.7.3"
+}

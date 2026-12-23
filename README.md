@@ -7,7 +7,7 @@
 **Spotify por QR · 320 kbps · SnapTube · Temas · Rádio · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.7.2-000000?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.7.3-000000?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
@@ -30,7 +30,8 @@ Autoria: **cafezl**.
 
 | Recurso | Como funciona |
 |---|---|
-| 📱 **Login Spotify só por QR** | Aponte a câmera, entre no celular e a TV puxa tudo sozinha. Nada é digitado na TV. |
+| 📱 **Login Spotify só por QR** | Aponte a câmera, toque em Entrar no celular e a TV puxa tudo sozinha. Nada é digitado na TV. Client ID público já cadastrado em `spotify-config.json`. |
+| ⬆️ **Auto-atualização** | Aviso de nova versão na TV (igual ao Revera) + botão **Atualizar** em Configurações: baixa JS/CSS novos do manifest [`update.json`](update.json) no Pages, valida e aplica sozinho ao reiniciar — sem baixar outro `.wgt` na mão. Pacote completo só quando o manifest marcar `requiresWgt`. |
 | 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. |
 | ⬇️ **SnapTube** | Baixa o equivalente da música tocando na melhor qualidade: Biblioteca → Downloads + QR para baixar no celular. |
 | 🧩 **Loja de extensões** | **Loja / Instaladas** com busca, comunidade no GitHub (tópico `cafezeira-extension`) e adicionar por repositório, arquivo ou endereço — igual ao Revera, tudo em pt-BR. |
@@ -50,8 +51,9 @@ Autoria: **cafezl**.
 > **Honesto:** o Spotify não libera login por código de TV para apps comuns.
 > O Cafezeira usa OAuth PKCE com QR: você autoriza no celular e a TV conecta
 > sozinha. Nenhuma senha passa pela TV e os tokens ficam só no armazenamento
-> local dela. A reprodução é pelo equivalente no YouTube, não pelo Spotify —
-> conta gratuita serve.
+> local dela. A reprodução é pelo equivalente no YouTube, não pelo Spotify.
+> Conta gratuita de quem ouve serve para tocar; quem precisa de Premium é o
+> dono do app registrado, senão a API bloqueia e vale o modo sem API.
 
 ## 📺 Instalação
 
@@ -67,35 +69,45 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.7.2.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.7.3.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.7.2.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.7.3.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote
-`Cafezeira1.Cafezeira`), sem perder favoritos e recentes.
+`Cafezeira1.Cafezeira`), sem perder favoritos e recentes. A partir da
+v0.7.3, as próximas atualizações de código chegam sozinhas pela
+auto-atualização (aviso na TV + botão **Atualizar**); só mudança de
+pacote inteiro (ícone/configuração) pede instalar o `.wgt` uma vez.
 
 ## 🎧 Conectar o Spotify (só QR)
 
 1. Na TV: **Extensões → Conectar Spotify → Conectar com QR**.
-2. Aponte a câmera do celular para o QR e entre na página oficial do Spotify.
+2. Aponte a câmera do celular para o QR, leia o aviso e toque em
+   **Entrar com Spotify** na página oficial.
 3. Autorize — a TV conecta sozinha e sincroniza sua biblioteca.
+
+> ⚠️ **Aviso Premium:** em modo desenvolvimento, o Spotify exige
+> **Premium ativo do dono do app** para liberar a biblioteca. Sem isso,
+> a API devolve **403** e o app fica bloqueado para sincronizar — não é
+> a conta de quem ouve. Nesse caso o Cafezeira avisa na TV e usa o
+> **modo sem API**: busca/play pelo YouTube equivalente, rádio ao vivo,
+> favoritos, recentes, downloads e o cache já salvo continuam tocando.
 
 Como funciona por baixo: o Spotify exige um *app* registrado para liberar o
 login (é assim com todo app de terceiros; o Revera contorna usando a sessão
 do web player, que não existe numa TV Tizen antiga). O Cafezeira resolve sem
 você digitar nada na TV:
 
-- Se o dono do projeto cadastrou o **Client ID público** em
-  [`spotify-config.json`](spotify-config.json), o QR vai direto ao Spotify.
-- Se ainda não, o QR abre [`connect.html`](connect.html) no celular, onde o
-  Client ID é colado **uma vez** (fica salvo no celular) e devolvido à TV
-  junto da autorização. Depois disso, é só QR.
+- O **Client ID público** do projeto já está cadastrado em
+  [`spotify-config.json`](spotify-config.json): o QR abre
+  [`connect.html`](connect.html) já pronto, é só tocar em Entrar.
+- A colagem manual do Client ID no celular ficou só como reserva.
 
 Client ID não é senha; nenhum Client Secret é usado. Os tokens ficam só no
 armazenamento local da TV e o código de autorização só vale junto da chave
@@ -109,7 +121,8 @@ companion/      páginas de conexão/retorno do Spotify
 index.html      vitrine do projeto (GitHub Pages)
 connect.html    página que o QR da TV abre no celular
 spotify-callback.html   retorno do OAuth publicado no Pages
-spotify-config.json     Client ID público do projeto (preencher uma vez)
+spotify-config.json     Client ID público do projeto (já preenchido)
+update.json             manifest de auto-atualização (versão, notas, JS/CSS)
 ```
 
 ## ⚠️ Limitações
@@ -119,7 +132,11 @@ spotify-config.json     Client ID público do projeto (preencher uma vez)
 - O equivalente pode ocasionalmente pegar outra versão da música ou falhar
   se as instâncias públicas bloquearem.
 - App em modo desenvolvimento do Spotify aceita até 25 usuários cadastrados
-  no dashboard do seu app.
+  no dashboard do seu app **e exige Premium ativo do dono do app**; sem
+  Premium a API bloqueia (403) e vale o modo sem API descrito acima.
+- Auto-atualização cobre código/visual (JS/CSS). Mudança de pacote inteiro
+  (ícone/configuração) ainda pede instalar o `.wgt` uma vez pelo PC, porque
+  a Tizen não deixa o app se instalar sozinho.
 
 ---
 

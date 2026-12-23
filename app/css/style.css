@@ -219,3 +219,12 @@ body.theme-cafezitos .badge-community{background:#c9930a;color:#061638}
 .tab.focused,.key.focused,.srow.focused,.trow.focused,.setrow.focused,.mode.focused,.tool.focused,.seg.focused,.ext-search.focused,.ext-how.focused,.ext-action.focused{transform:scale(1.045);outline:6px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954,0 14px 40px rgba(0,0,0,.6);font-weight:800;z-index:5;position:relative}
 .tbtn.focused,.toggle.focused,.ext-btn.focused,#mini-btn.focused{transform:scale(1.14);outline:7px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954}
 body.theme-cafezitos .card.focused,body.theme-cafezitos .themecard.focused{box-shadow:0 0 0 4px #FFD166,0 18px 50px rgba(0,0,0,.65)}
+
+/* Aviso de nova versao + botao Atualizar (auto-atualizacao) */
+#updatebanner{position:fixed;left:72px;right:72px;bottom:36px;z-index:60;background:rgba(20,20,24,.96);border:2px solid #1DB954;border-radius:20px;padding:22px 30px;font-size:27px;display:flex;align-items:center;gap:22px;box-shadow:0 18px 50px rgba(0,0,0,.65)}
+#updatebanner.hidden{display:none}
+#updatebanner .ub-txt{flex:1;line-height:1.4}
+#updatebanner .ub-btn{background:#1DB954;color:#fff;font-weight:800;border-radius:999px;padding:16px 38px}
+#updatebanner .ub-x{color:#C9C9CE;border-radius:999px;padding:16px 26px}
+#updatebanner .ub-btn.focused,#updatebanner .ub-x.focused{transform:scale(1.06);outline:6px solid #FFFFFF;box-shadow:0 0 0 4px #FF2D78,0 14px 40px rgba(0,0,0,.6)}
+body.theme-cafezitos #updatebanner{border-color:#FFD166;background:rgba(6,22,56,.96)}

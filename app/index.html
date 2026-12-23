@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920,height=1080">
 <title>Cafezeira</title>
-<link rel="stylesheet" href="css/style.css">
 </head>
 <body style="background:#000;color:#F2F2F5">
 <div id="backdrop"></div>
 <div id="topbar"><div id="tabs"></div></div>
 <div id="syncbadge"></div>
+<div id="updatebanner" class="hidden"></div>
 <div id="page"></div>
 <div id="miniplayer" class="hidden">
   <div id="mini-cover"></div>
@@ -18,6 +18,41 @@
 </div>
 <div id="blackout" class="hidden"></div>
 <audio id="audio"></audio>
-<script src="js/app.js"></script>
+<script>
+/* Bootloader de auto-atualizacao: se o botao Atualizar baixou JS/CSS
+   novos da vitrine (update.json no Pages) e guardou no armazenamento
+   local, roda eles; senao, roda o pacote. Se o codigo baixado falhar,
+   volta para o pacote sozinho. */
+(function () {
+  var BASE = '0.7.3';
+  function cmp(a, b) {
+    var pa = String(a || '0').split('.'), pb = String(b || '0').split('.'), i, x, y;
+    for (i = 0; i < 3; i++) { x = parseInt(pa[i], 10) || 0; y = parseInt(pb[i], 10) || 0;
+      if (x !== y) return x > y ? 1 : -1; }
+    return 0;
+  }
+  var ota = null;
+  try { ota = JSON.parse(localStorage.getItem('cafezeira_ota') || 'null'); } catch (e) {}
+  var useOta = !!(ota && ota.js && cmp(ota.version, BASE) > 0);
+  if (useOta && ota.css) {
+    var st = document.createElement('style'); st.textContent = ota.css;
+    document.head.appendChild(st);
+  } else {
+    var lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.href = 'css/style.css';
+    document.head.appendChild(lk);
+  }
+  function packaged() {
+    var s = document.createElement('script'); s.src = 'js/app.js';
+    document.body.appendChild(s);
+  }
+  if (useOta) {
+    try { (0, eval)(ota.js); }
+    catch (e) {
+      try { localStorage.removeItem('cafezeira_ota'); } catch (e2) {}
+      packaged();
+    }
+  } else packaged();
+})();
+</script>
 </body>
 </html>
