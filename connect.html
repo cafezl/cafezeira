@@ -37,6 +37,13 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
 </div>
 
 <button class="btn" id="go">Entrar com Spotify</button>
+<div class="card">
+  <p style="margin-top:0"><strong>Cliente/link antigo preso?</strong></p>
+  <p>Apague o cliente salvo neste celular e tire o acesso antigo da sua conta. Depois conecte de novo pelo QR da TV.</p>
+  <button class="btn ghost" id="disconnect-old">Desconectar cliente antigo deste celular</button>
+  <a class="btn ghost" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">Remover acesso antigo no Spotify</a>
+  <p class="small" id="disconnect-msg"></p>
+</div>
 <p class="small">Você entra na página oficial do Spotify, neste celular. A TV recebe só a autorização e conecta sozinha.</p>
 
 <script>
@@ -65,6 +72,11 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
       '&code_challenge_method=S256&code_challenge=' + encodeURIComponent(h.c);
     location.href = 'https://accounts.spotify.com/authorize?' + q;
   }
+  document.getElementById('disconnect-old').onclick = function () {
+    try { localStorage.removeItem('cafezeira_client_id'); } catch (e) {}
+    input.value = ''; saved = ''; setup.style.display = 'block';
+    document.getElementById('disconnect-msg').textContent = 'Cliente antigo apagado deste celular. Agora remova o acesso antigo no Spotify (botão acima) e conecte de novo pelo QR da TV.';
+  };
   document.getElementById('go').onclick = function () {
     var cid = (input.value || '').replace(/\s/g, '');
     if (!cid) {

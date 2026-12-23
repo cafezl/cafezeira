@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.6.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.7.0 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -958,6 +958,14 @@
      colado uma vez (fica salvo no celular) e volta para a TV junto do
      codigo OAuth, pelo canal temporario. Nada e digitado na TV e
      nenhum segredo (Client Secret/senha) existe neste fluxo. */
+  function spDisconnectAll() {
+    /* Desconecta de verdade: tokens, usuario, Client ID antigo e cache.
+       O proximo pareamento comeca do zero pelo link/QR novo. */
+    spSave({ access: null, refresh: null, expires: 0, user: '', clientId: '',
+      pkceVerifier: '', pkceTopic: '' });
+    homeCache = null;
+    try { localStorage.removeItem('cafezeira_sp_cache'); } catch (e) {}
+  }
   function renderSpSetup(msg) {
     stopPoll(); tab = 'ext'; renderTabs();
     backFn = function () { go('ext'); };
@@ -968,14 +976,16 @@
       h += '<div class="about">Conectado' + (s.user ? ' como <b>' + esc(s.user) + '</b>' : '') +
         '.<br>Playlists e curtidas estão na Biblioteca e no Início, sincronizando sozinhas. Tocar busca o equivalente no YouTube, sem DRM.</div>' +
         '<div class="setrow foc" data-act="sp-connect"><div class="t">Reconectar com QR</div><div class="s">Novo pareamento pelo celular</div></div>' +
-        '<div class="setrow foc" data-act="sp-disconnect"><div class="t">Desconectar</div><div class="s">Apaga os tokens salvos nesta TV</div></div>';
+        '<div class="setrow foc" data-act="sp-disconnect"><div class="t">Desconectar tudo</div><div class="s">Apaga tokens, usuário e o cliente antigo desta TV</div></div>' +
+        '<div class="about">Para tirar o acesso antigo também na sua conta Spotify, abra no celular:<br><b>spotify.com/account/apps</b> e remova o app antigo.<br>Link novo de conexão:<br><b>cafezl.github.io/cafezeira/connect.html</b></div>';
     } else {
       h += '<div class="about">Igual ao Revera: <b>sem digitar nada na TV</b>.<br><br>' +
         '1. Aperte <b>Conectar com QR</b> aqui embaixo<br>' +
         '2. Aponte a câmera do celular para o QR da tela<br>' +
         '3. Entre na sua conta Spotify <b>no celular</b> e autorize<br>' +
         '4. A TV puxa tudo sozinha e já sincroniza sua biblioteca</div>' +
-        '<div class="setrow foc" data-act="sp-connect"><div class="t">Conectar com QR</div><div class="s">Mostra o QR para o celular</div></div>';
+        '<div class="setrow foc" data-act="sp-connect"><div class="t">Conectar com QR</div><div class="s">Mostra o QR para o celular</div></div>' +
+        '<div class="about">Link de conexão (cole no celular se preferir):<br><b>cafezl.github.io/cafezeira/connect.html</b><br><br>Cliente antigo preso? Desconecte em <b>spotify.com/account/apps</b> e conecte de novo pelo QR.</div>';
     }
     h += '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Voltar</div></div>';
     page.innerHTML = h; focusFirst('.setrow');
@@ -1195,8 +1205,8 @@
       '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela da TV à noite enquanto a música continua. Aperte qualquer tecla do controle para acordar.</div></div>' +
       '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
       (spConnected()
-        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.6.0' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
-        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.6.0 · login pelo celular com QR</div></div>') +
+        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.7.0' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
+        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.7.0 · login pelo celular com QR</div></div>') +
       '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
       '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
@@ -1209,7 +1219,7 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.6.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v0.7.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
@@ -1389,10 +1399,10 @@
     else if (a === 'set-follow') { setExt('follow', !ext().follow); scheduleFollow(); if (ext().follow) followTick(); renderSettings(); }
     else if (a === 'set-automix') { setExt('automix', !ext().automix); renderSettings(); }
     else if (a === 'set-eco') { setPref('eco', !prefs().eco); applyTheme(); homeCache = null; renderSettings(); }
-    else if (a === 'signout') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSettings(); }
+    else if (a === 'signout') { spDisconnectAll(); renderSettings(); }
     else if (a === 'sp-setup') renderSpSetup();
     else if (a === 'sp-connect') spConnect();
-    else if (a === 'sp-disconnect') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSpSetup('Desconectado.'); }
+    else if (a === 'sp-disconnect') { spDisconnectAll(); renderSpSetup('Desconectado e cliente antigo apagado. Conecte de novo pelo QR/link novo.'); }
     else if (a === 'key') {
       var k = el.getAttribute('data-k');
       if (k === 'DEL') searchText = searchText.slice(0, -1);
