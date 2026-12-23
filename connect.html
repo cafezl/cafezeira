@@ -25,9 +25,9 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
 <div class="card"><p style="margin-top:0"><strong>⚠️ Aviso Premium:</strong> o Spotify exige Premium ativo do <strong>dono do app</strong> para liberar a biblioteca em modo desenvolvimento. Sem isso, o login pode entrar mas a API bloqueia (403) — a TV avisa e segue no modo sem API: YouTube, rádio, favoritos e cache, sem travar.</p></div>
 
 <div class="card" id="playlists" style="display:none">
-  <p style="margin-top:0"><strong>🟢 Puxar playlists sem Premium</strong></p>
-  <p>No Spotify, deixe a playlist <strong>pública</strong>, copie o link dela e cole aqui — um link por linha. Sem login e sem Premium: a TV puxa nome, capa e faixas e toca pelo equivalente no YouTube.</p>
-  <textarea id="pl-links" rows="6" placeholder="https://open.spotify.com/playlist/..." autocomplete="off" autocapitalize="none"></textarea>
+  <p style="margin-top:0"><strong>▶ Puxar playlists sem Premium ★ YouTube recomendado</strong></p>
+  <p>Cole links de playlists do <strong>YouTube ★ recomendado</strong> (youtube.com/playlist?list=…) ou públicas do Spotify — um por linha, pode misturar. Sem login e sem Premium: a TV puxa nome, capa e faixas e toca em qualidade máxima da fonte.</p>
+  <textarea id="pl-links" rows="6" placeholder="https://youtube.com/playlist?list=...&#10;https://open.spotify.com/playlist/..." autocomplete="off" autocapitalize="none"></textarea>
   <button class="btn" id="pl-send">Enviar para a TV</button>
   <p class="small" id="pl-msg">Playlist privada, curtidas e biblioteca inteira não vêm por aqui — isso exige a API, que pede Premium do dono do app. Ser dono não dá Premium grátis.</p>
 </div>
@@ -70,7 +70,7 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
   if (h.playlists) {
     document.getElementById('playlists').style.display = 'block';
     document.getElementById('go').style.display = 'none';
-    msg.textContent = 'Cole os links das playlists públicas e envie para a TV.';
+    msg.textContent = 'Cole os links das playlists (YouTube ★ ou Spotify público) e envie para a TV.';
     var topic = h.playlists;
     function mqttBytes(str) { var u = unescape(encodeURIComponent(str)), a = [], i;
       for (i = 0; i < u.length; i++) a.push(u.charCodeAt(i) & 255); return a; }
@@ -99,10 +99,10 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
     document.getElementById('pl-send').onclick = function () {
       var raw = document.getElementById('pl-links').value || '';
       var links = raw.split(/\s+/).filter(function (x) {
-        return /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[:\/][A-Za-z0-9]{10,40}/.test(x);
+        return /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[:\/][A-Za-z0-9]{10,40}/.test(x) || /[?&]list=[A-Za-z0-9_-]{12,64}/.test(x);
       });
       var plMsg = document.getElementById('pl-msg');
-      if (!links.length) { plMsg.textContent = 'Cole pelo menos um link público de playlist (open.spotify.com/playlist/…).'; return; }
+      if (!links.length) { plMsg.textContent = 'Cole pelo menos um link de playlist do YouTube (youtube.com/playlist?list=…) ou pública do Spotify.'; return; }
       var payload = JSON.stringify({ type: 'playlists', links: links.slice(0, 20) });
       plMsg.textContent = 'Enviando para a TV…';
       var jobs = ['https://ntfy.adminforge.de/', 'https://ntfy.mzte.de/'].map(function (base) {

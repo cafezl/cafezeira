@@ -8,7 +8,7 @@
       "tiles": [
         {
           "title": "Suas músicas",
-          "subtitle": "Spotify e YouTube",
+          "subtitle": "YouTube ★ recomendado",
           "image_url": "https://cafezl.github.io/cafezeira/assets/tile-home.svg",
           "image_ratio": "16by9",
           "action_data": "{\"values\": \"{\\\"screen\\\": \\\"home\\\"}\"}",
@@ -17,20 +17,20 @@
         },
         {
           "title": "Biblioteca",
-          "subtitle": "Playlists e curtidas",
+          "subtitle": "Playlists YouTube e Spotify",
           "image_url": "https://cafezl.github.io/cafezeira/assets/tile-library.svg",
           "image_ratio": "16by9",
           "action_data": "{\"values\": \"{\\\"screen\\\": \\\"library\\\"}\"}",
-          "is_playable": false,
+          "is_playable": true,
           "position": 1
         },
         {
           "title": "Buscar",
-          "subtitle": "Sem anúncio",
+          "subtitle": "Sem anúncio · qualidade máxima",
           "image_url": "https://cafezl.github.io/cafezeira/assets/tile-search.svg",
           "image_ratio": "16by9",
           "action_data": "{\"values\": \"{\\\"screen\\\": \\\"search\\\"}\"}",
-          "is_playable": false,
+          "is_playable": true,
           "position": 2
         },
         {
@@ -39,7 +39,7 @@
           "image_url": "https://cafezl.github.io/cafezeira/assets/tile-ext.svg",
           "image_ratio": "16by9",
           "action_data": "{\"values\": \"{\\\"screen\\\": \\\"ext\\\"}\"}",
-          "is_playable": false,
+          "is_playable": true,
           "position": 3
         }
       ]
