@@ -1,0 +1,7 @@
+*.wgt
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+.env
