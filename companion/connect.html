@@ -12,7 +12,7 @@ p{font-size:18px;line-height:1.6;color:#C9C9CE;max-width:520px;margin:16px auto}
 .card{max-width:520px;margin:24px auto;background:#111113;border:1px solid #26262a;border-radius:22px;padding:26px;text-align:left}
 .btn{display:block;width:100%;background:#1DB954;color:#fff;border:0;text-decoration:none;font-weight:800;font-size:20px;padding:18px;border-radius:999px;margin:14px 0;cursor:pointer;text-align:center}
 .btn.ghost{background:#1c1c1f;color:#F2F2F5;border:1px solid #333;font-size:16px;padding:14px}
-input{width:100%;background:#000;border:1px solid #333;border-radius:14px;color:#F2F2F5;font-size:17px;padding:16px;margin:8px 0}
+textarea,input{width:100%;background:#000;border:1px solid #333;border-radius:14px;color:#F2F2F5;font-size:17px;padding:16px;margin:8px 0}
 code{background:#1c1c1f;border-radius:8px;padding:2px 8px;word-break:break-all;font-size:14px}
 ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
 .small{font-size:14px;color:#8A8A8E}
@@ -23,6 +23,14 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
 <h1>☕ Cafe<span>zeira</span></h1>
 <p id="msg">Conectando sua TV ao Spotify…</p>
 <div class="card"><p style="margin-top:0"><strong>⚠️ Aviso Premium:</strong> o Spotify exige Premium ativo do <strong>dono do app</strong> para liberar a biblioteca em modo desenvolvimento. Sem isso, o login pode entrar mas a API bloqueia (403) — a TV avisa e segue no modo sem API: YouTube, rádio, favoritos e cache, sem travar.</p></div>
+
+<div class="card" id="playlists" style="display:none">
+  <p style="margin-top:0"><strong>🟢 Puxar playlists sem Premium</strong></p>
+  <p>No Spotify, deixe a playlist <strong>pública</strong>, copie o link dela e cole aqui — um link por linha. Sem login e sem Premium: a TV puxa nome, capa e faixas e toca pelo equivalente no YouTube.</p>
+  <textarea id="pl-links" rows="6" placeholder="https://open.spotify.com/playlist/..." autocomplete="off" autocapitalize="none"></textarea>
+  <button class="btn" id="pl-send">Enviar para a TV</button>
+  <p class="small" id="pl-msg">Playlist privada, curtidas e biblioteca inteira não vêm por aqui — isso exige a API, que pede Premium do dono do app. Ser dono não dá Premium grátis.</p>
+</div>
 
 <div class="card" id="setup">
   <p style="margin-top:0"><strong>Primeira vez:</strong> o Spotify exige um “app” do dono do Cafezeira para liberar o login (o Client ID público já está na vitrine; esta colagem é só reserva). É uma vez só — depois fica salvo neste celular e a TV nunca pede nada.</p>
@@ -59,8 +67,61 @@ ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
   var saved = '';
   try { saved = localStorage.getItem('cafezeira_client_id') || ''; } catch (e) {}
   if (saved) input.value = saved;
+  if (h.playlists) {
+    document.getElementById('playlists').style.display = 'block';
+    document.getElementById('go').style.display = 'none';
+    msg.textContent = 'Cole os links das playlists públicas e envie para a TV.';
+    var topic = h.playlists;
+    function mqttBytes(str) { var u = unescape(encodeURIComponent(str)), a = [], i;
+      for (i = 0; i < u.length; i++) a.push(u.charCodeAt(i) & 255); return a; }
+    function mqttUtf(str) { var b = mqttBytes(str); return [b.length >> 8, b.length & 255].concat(b); }
+    function mqttPkt(type, body) { var rl = [], n = body.length, b;
+      do { b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; rl.push(b); } while (n > 0);
+      return new Uint8Array([type].concat(rl).concat(body)); }
+    function publishMqtt(url, payload) {
+      return new Promise(function (resolve) {
+        var ws, settled = false;
+        function done(ok) { if (!settled) { settled = true; try { ws && ws.close(); } catch (e) {} resolve(ok); } }
+        try { ws = new WebSocket(url, 'mqtt'); } catch (e) { resolve(false); return; }
+        setTimeout(function () { done(false); }, 9000);
+        ws.onopen = function () {
+          ws.send(mqttPkt(0x10, mqttUtf('MQTT').concat([4, 2, 0, 60]).concat(mqttUtf('cafezeira-phone-' + topic.slice(-12)))));
+          setTimeout(function () {
+            try {
+              ws.send(mqttPkt(0x31, mqttUtf('cafezeira/pair/' + topic).concat(mqttBytes(payload))));
+              setTimeout(function () { done(true); }, 1200);
+            } catch (e) { done(false); }
+          }, 600);
+        };
+        ws.onerror = function () { done(false); };
+      });
+    }
+    document.getElementById('pl-send').onclick = function () {
+      var raw = document.getElementById('pl-links').value || '';
+      var links = raw.split(/\s+/).filter(function (x) {
+        return /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[:\/][A-Za-z0-9]{10,40}/.test(x);
+      });
+      var plMsg = document.getElementById('pl-msg');
+      if (!links.length) { plMsg.textContent = 'Cole pelo menos um link público de playlist (open.spotify.com/playlist/…).'; return; }
+      var payload = JSON.stringify({ type: 'playlists', links: links.slice(0, 20) });
+      plMsg.textContent = 'Enviando para a TV…';
+      var jobs = ['https://ntfy.adminforge.de/', 'https://ntfy.mzte.de/'].map(function (base) {
+        return fetch(base + encodeURIComponent(topic), {
+          method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload
+        }).then(function (r) { return r.ok; }).catch(function () { return false; });
+      }).concat(['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'].map(function (u) {
+        return publishMqtt(u, payload);
+      }));
+      Promise.all(jobs).then(function (results) {
+        plMsg.textContent = results.indexOf(true) >= 0
+          ? 'Pronto! Olhe para a TV: ela está puxando as playlists. Pode fechar esta página.'
+          : 'Não consegui avisar a TV agora. Confira a internet e toque em Enviar de novo.';
+      });
+    };
+    return;
+  }
   if (!h.t || !h.c) {
-    msg.textContent = 'Abra esta página pelo QR que aparece na TV (Extensões → Conectar Spotify).';
+    msg.textContent = 'Abra esta página pelo QR que aparece na TV (Biblioteca → Puxar playlist do Spotify sem Premium, ou Extensões → Conectar Spotify).';
     document.getElementById('go').style.display = 'none';
     return;
   }

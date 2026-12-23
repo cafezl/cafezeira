@@ -1,4 +1,10 @@
-/* Cafezeira Tizen v0.9.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.10.0
+   v0.10.0: Spotify so p/ puxar playlists, sem Premium: playlist publica
+   entra por QR no celular (cola os links) ou link na TV; titulo/capa via
+   oEmbed oficial e faixas via JSON publico da pagina embed (ate ~100),
+   tocando pelo equivalente no YouTube. Playlist ja salva no cache abre
+   pelo embed mesmo com a API bloqueada. Ser dono do app nao da Premium
+   gratis: privada/curtidas seguem exigindo API liberada (Premium dono). - inspirado no Revera, autoria cafezl.
    v0.9.0: auditoria completa vs Revera/Spotify: video de fundo as vezes
    (canvas do clipe, mudo, atras do player), capa grande desfocada no
    fundo, letra com busca reserva, avancar/voltar 10s, volume, fila
@@ -46,7 +52,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.9.0';
+  var APP_VERSION = '0.10.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -265,7 +271,7 @@
   }
   function spMarkBlocked() {
     if (!spBlocked()) { spSave({ apiBlocked: true, apiBlockedAt: Date.now() }); homeCache = null; }
-    syncBadge('Spotify bloqueado sem Premium · modo sem API');
+    syncBadge('Spotify sem Premium · playlists públicas pelo embed');
   }
   function spClearBlocked() { if (spBlocked()) spSave({ apiBlocked: false, apiBlockedAt: 0 }); }
   function spToken(cb) {
@@ -322,6 +328,125 @@
   }
 
 
+  /* ===== Spotify sem Premium: so puxar playlists publicas =====
+     Ser dono do app NAO da Premium gratis e a Web API em modo
+     desenvolvimento segue bloqueada sem Premium do dono. O caminho
+     que funciona sem login/Premium e o publico: oEmbed oficial
+     (titulo/capa, CORS liberado) + JSON da pagina embed publica
+     (faixas, ate ~100). So playlist PUBLICA: privada, curtidas e
+     biblioteca inteira nao aparecem aqui. Toca pelo equivalente. */
+  function publicPlaylists() { return store('cafezeira_public_playlists') || []; }
+  function savePublicPlaylists(l) { store('cafezeira_public_playlists', (l || []).slice(0, 50)); }
+  function spPublicParse(input) {
+    var t = String(input || ''), out = [], seen = {}, m, re = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[:\/]([A-Za-z0-9]{10,40})/g;
+    while ((m = re.exec(t)) !== null) {
+      var key = m[1] + ':' + m[2];
+      if (!seen[key]) { seen[key] = 1; out.push({ type: m[1], id: m[2] }); }
+    }
+    if (!out.length) {
+      var bare = t.replace(/^\s+|\s+$/g, '');
+      if (/^[A-Za-z0-9]{18,40}$/.test(bare)) out.push({ type: 'playlist', id: bare });
+    }
+    return out;
+  }
+  function spOembed(type, id, ok, fail) {
+    xhr2('GET', 'https://open.spotify.com/oembed?url=' + encodeURIComponent('spotify:' + type + ':' + id),
+      null, null, function (d) { if (d && (d.title || d.thumbnail_url)) ok(d); else fail(); },
+      function () { fail(); });
+  }
+  function spEmbedEntity(html) {
+    var m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(String(html || ''));
+    if (!m) return null;
+    var data; try { data = JSON.parse(m[1]); } catch (e) { return null; }
+    var found = null;
+    (function walk(o, depth) {
+      if (found || !o || typeof o !== 'object' || depth > 9) return;
+      if (o.trackList && o.trackList.length && (o.name || o.title)) { found = o; return; }
+      for (var k in o) if (o.hasOwnProperty(k)) { walk(o[k], depth + 1); if (found) return; }
+    })(data, 0);
+    return found;
+  }
+  function spEmbedCover(ent) {
+    var srcs = ent && ent.coverArt && ent.coverArt.sources, best = '', bw = -1, i;
+    for (i = 0; srcs && i < srcs.length; i++)
+      if (srcs[i] && srcs[i].url && (srcs[i].width || 0) > bw) { bw = srcs[i].width || 0; best = srcs[i].url; }
+    return best || (ent && ent.visualIdentity && ent.visualIdentity.image &&
+      ent.visualIdentity.image[0] && ent.visualIdentity.image[0].url) || '';
+  }
+  function spEmbedFetch(type, id, ok, fail) {
+    xhr2('GET', 'https://open.spotify.com/embed/' + type + '/' + id, null, null,
+      function (d, status, text) {
+        var ent = spEmbedEntity(text);
+        if (!ent) { fail(); return; }
+        var tracks = [], i, t, uri, dur;
+        for (i = 0; i < ent.trackList.length; i++) {
+          t = ent.trackList[i] || {}; uri = String(t.uri || '');
+          var tid = uri.split(':').pop();
+          if (!t.title || !tid) continue;
+          dur = t.duration || t.durationMs || 0;
+          if (dur && dur < 10000) dur = dur * 1000;
+          tracks.push({ kind: 'track', spotifyId: tid, name: t.title,
+            sub: t.subtitle || '', artist: (t.subtitle || '').split(',')[0] || '',
+            img: spEmbedCover(ent), duration: dur, album: type === 'album' ? (ent.name || '') : '' });
+        }
+        if (!tracks.length) { fail(); return; }
+        ok({ name: ent.name || ent.title || '', img: spEmbedCover(ent), tracks: tracks,
+          total: ent.trackList.length });
+      }, function () { fail(); });
+  }
+  function publicTracksCache() { return store('cafezeira_public_tracks') || {}; }
+  function cachePublicTracks(id, tracks) {
+    var c = publicTracksCache(); c[id] = { at: Date.now(), tracks: tracks.slice(0, 100) };
+    var keys = Object.keys(c);
+    while (keys.length > 20) { delete c[keys.shift()]; }
+    store('cafezeira_public_tracks', c);
+  }
+  function upsertPublicPlaylist(pl) {
+    var list = publicPlaylists().filter(function (x) { return x.playlistId !== pl.playlistId; });
+    list.unshift(pl); savePublicPlaylists(list); homeCache = null;
+  }
+  /* Importa links publicos: oEmbed (titulo/capa) + embed (faixas). */
+  function importPublicPlaylists(items, done) {
+    var queue = (items || []).slice(0, 20), added = 0;
+    function next() {
+      var it = queue.shift();
+      if (!it) { done(added); return; }
+      var pl = { kind: it.type === 'album' ? 'album' : 'playlist', public: true,
+        name: it.type === 'album' ? 'Álbum do Spotify' : 'Playlist do Spotify',
+        img: '', sub: 'Pública · sem Premium' };
+      if (it.type === 'album') pl.albumId = it.id; else pl.playlistId = it.id;
+      spOembed(it.type, it.id, function (d) {
+        if (d.title) pl.name = d.title;
+        if (d.thumbnail_url) pl.img = d.thumbnail_url;
+        finish();
+      }, finish);
+      var finished = false;
+      function finish() {
+        if (finished) return; finished = true;
+        spEmbedFetch(it.type, it.id, function (r) {
+          if (r.name) pl.name = r.name;
+          if (r.img) pl.img = r.img;
+          pl.sub = r.tracks.length + ' faixas · pública · sem Premium';
+          cachePublicTracks(it.id, r.tracks);
+          upsertPublicPlaylist(pl); added++; next();
+        }, function () {
+          /* Sem faixas pelo embed: guarda titulo/capa do oEmbed; ao
+             abrir, tenta embed de novo e cai p/ equivalente YouTube. */
+          if (pl.img || pl.name !== 'Playlist do Spotify') { upsertPublicPlaylist(pl); added++; }
+          next();
+        });
+      }
+    }
+    next();
+  }
+  function refreshPublicPlaylists(done) {
+    var list = publicPlaylists();
+    importPublicPlaylists(list.map(function (pl) {
+      return { type: pl.kind === 'album' ? 'album' : 'playlist', id: pl.playlistId || pl.albumId };
+    }), function (n) { if (done) done(n); });
+  }
+
+
   /* ================= sincronizacao continua Spotify =================
      Cache local + sync na abertura, periodico, ao voltar p/ Inicio/
      Biblioteca se velho, e manual. So re-renderiza se algo mudou.
@@ -375,7 +500,7 @@
   }
   function syncSpotify(manual, done) {
     if (syncRunning || !ext().spotify || !spConnected()) { if (done) done(false); return; }
-    if (spBlocked() && !manual) { syncBadge('Spotify bloqueado sem Premium · modo sem API'); if (done) done(false); return; }
+    if (spBlocked() && !manual) { syncBadge('Spotify sem Premium · playlists públicas pelo embed'); if (done) done(false); return; }
     if (manual) spClearBlocked(); /* tentar de novo: Premium pode ter voltado */
     syncRunning = true; syncBadge('⟳ Sincronizando Spotify…');
     var before = sigOf(spCache()), patch = {}, pending = 7, hadError = 0, scopeError = false;
@@ -863,14 +988,15 @@
         shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
         shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
     }
+    var pubHtml = shelfHtml('Playlists públicas do Spotify · sem Premium', publicPlaylists(), 'sp-public');
     var musicHtml = shelfHtml('Tocadas recentemente', recents(), 'recent') +
       shelfHtml('Favoritos', favs(), 'fav') +
       (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
     var topHtml;
-    if (spHtml) topHtml = spHtml + musicHtml;
+    if (spHtml) topHtml = spHtml + pubHtml + musicHtml;
     else if (e.spotify && spConnected() && !spBlocked())
       topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
-    else topHtml = connectCardsHtml() + musicHtml +
+    else topHtml = connectCardsHtml() + pubHtml + musicHtml +
       '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
     page.innerHTML = head + topHtml +
       '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div>';
@@ -908,13 +1034,17 @@
       h += '<div class="setrow foc" data-act="sp-setup"><div class="t">Conectar Spotify</div><div class="s">Suas playlists e curtidas aqui, login pelo celular. Aviso: sem Premium do dono do app, a API bloqueia e vale o modo sem API (YouTube/rádio)</div></div>';
     if (!f.length && !r.length && !spConnected())
       h += '<div class="empty">Nada por aqui ainda.<br>Busque uma música ou toque uma rádio e aperte ♥ para favoritar.</div>';
-    h += '<div class="setrow foc" data-act="local-list"><div class="t">Minhas playlists nesta TV</div><div class="s">Criar e guardar músicas aqui, mesmo sem API do Spotify</div></div>' + shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
+    h += '<div class="setrow foc" data-act="sp-public-add"><div class="t">🟢 Puxar playlist do Spotify sem Premium</div><div class="s">Playlist pública por QR no celular ou link — sem login, sem Premium</div></div>' +
+      shelfHtml('Playlists públicas do Spotify · sem Premium', publicPlaylists(), 'sp-public') +
+      '<div class="setrow foc" data-act="local-list"><div class="t">Minhas playlists nesta TV</div><div class="s">Criar e guardar músicas aqui, mesmo sem API do Spotify</div></div>' + shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
       (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
     if (e.spotify && spConnected()) {
       var c = spCache();
       h = '<div class="greet">Biblioteca</div><div class="greet-sub">' +
         (spBlocked() ? 'Spotify bloqueado sem Premium · mostrando cache e modo sem API' : 'Spotify sincronizado ' + lastSyncStr() + ' · atualiza sozinho') + '</div>' + spNoticeHtml() +
         shelfHtml('Playlists do Spotify', c.playlists, 'sp-pl') +
+        shelfHtml('Playlists públicas · sem Premium', publicPlaylists(), 'sp-public') +
+        '<div class="setrow foc" data-act="sp-public-add"><div class="t">🟢 Puxar playlist pública sem Premium</div><div class="s">Por QR no celular ou link — funciona mesmo com a API bloqueada</div></div>' +
         shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
         shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
         shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
@@ -955,7 +1085,21 @@
     });
   }
   function openPlaylist(pl) {
-    if (spBlocked()) { ytFallbackList(pl.name, pl.name + ' playlist'); return; }
+    if (pl.public || spBlocked() || !spConnected()) {
+      page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="loading">Puxando faixas da playlist pública (sem Premium)…</div>';
+      focusFirst('.tab.active');
+      spEmbedFetch('playlist', pl.playlistId, function (r) {
+        cachePublicTracks(pl.playlistId, r.tracks);
+        renderTrackList(r.name || pl.name, r.tracks, 'pl-' + pl.playlistId,
+          'playlist pública do Spotify · sem Premium · toca pelo equivalente no YouTube');
+      }, function () {
+        var cached = publicTracksCache()[pl.playlistId];
+        if (cached && cached.tracks && cached.tracks.length)
+          renderTrackList(pl.name, cached.tracks, 'pl-' + pl.playlistId, 'salva nesta TV · sem Premium');
+        else ytFallbackList(pl.name, pl.name + ' playlist');
+      });
+      return;
+    }
     page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="loading">Carregando faixas do Spotify…</div>';
     focusFirst('.tab.active');
     var items = [];
@@ -965,7 +1109,7 @@
         if (d.next && items.length < 300) pageFetch(offset + 100);
         else renderTrackList(pl.name, items, 'pl-' + pl.playlistId);
       }, function () {
-        if (spBlocked()) { ytFallbackList(pl.name, pl.name + ' playlist'); return; }
+        if (spBlocked()) { openPlaylist({ kind: 'playlist', public: true, playlistId: pl.playlistId, name: pl.name }); return; }
         page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="empty">Não consegui carregar. ' +
           'Playlist editorial do Spotify pode estar bloqueada para apps; tente uma sua, ou busque no YouTube.</div>' +
           '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar no YouTube</div></div>';
@@ -976,7 +1120,15 @@
   }
 
   function openAlbum(al) {
-    if (spBlocked()) { ytFallbackList(al.name, (al.sub || '') + ' ' + al.name + ' album'); return; }
+    if (al.public || spBlocked() || !spConnected()) {
+      page.innerHTML = '<div class="greet">' + esc(al.name) + '</div><div class="loading">Puxando faixas do álbum público (sem Premium)…</div>';
+      focusFirst('.tab.active');
+      spEmbedFetch('album', al.albumId, function (r) {
+        renderTrackList(r.name || al.name, r.tracks, 'al-' + al.albumId,
+          'álbum público do Spotify · sem Premium · toca pelo equivalente no YouTube');
+      }, function () { ytFallbackList(al.name, (al.sub || '') + ' ' + al.name + ' album'); });
+      return;
+    }
     page.innerHTML = '<div class="greet">' + esc(al.name) + '</div><div class="loading">Carregando faixas…</div>';
     focusFirst('.tab.active');
     spApi('/albums/' + al.albumId + '/tracks?limit=50', function (d) {
@@ -984,7 +1136,7 @@
       for (i = 0; i < items.length; i++) { if (!items[i].img) items[i].img = al.img; if (!items[i].album) items[i].album = al.name; }
       renderTrackList(al.name, items, 'al-' + al.albumId);
     }, function () {
-      if (spBlocked()) { ytFallbackList(al.name, (al.sub || '') + ' ' + al.name + ' album'); return; }
+      if (spBlocked()) { openAlbum({ kind: 'album', public: true, albumId: al.albumId, name: al.name }); return; }
       page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>';
     });
   }
@@ -1198,10 +1350,10 @@
       });
   }
   function renderTextInput(title, hint, actName) {
-    stopPoll(); backFn = function () { if (actName === 'local-create') renderLocalPlaylists(); else go('ext'); };
+    stopPoll(); backFn = function () { if (actName === 'local-create') renderLocalPlaylists(); else if (actName === 'sp-public-link') renderSpPublicAdd(); else go('ext'); };
     var h = '<div class="greet">' + esc(title) + '</div><div class="greet-sub">' + esc(hint) + '</div>' +
       '<div id="search-box" class="wide-box">' + (inputText ? esc(inputText) : '<span class="ph">Digite com o controle…</span>') + '<span class="cursor">|</span></div><div id="kbd" class="kbd-wide">', i;
-    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789-._/:'.split('');
+    var chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._/:?=&%'.split('');
     for (i = 0; i < chars.length; i++) h += '<div class="key foc" data-act="in-key" data-k="' + chars[i] + '">' + chars[i] + '</div>';
     h += '<div class="key wide foc" data-act="in-key" data-k="DEL">Apagar</div>' +
       '<div class="key wide foc" data-act="in-key" data-k="GO">Confirmar</div>' +
@@ -1221,6 +1373,16 @@
       saveLocalPlaylists(pls); renderLocalPlaylist(0); return;
     }
     if (inputAct === 'ext-search') { extQuery = v; extView = 'store'; go('ext'); return; }
+    if (inputAct === 'sp-public-link') {
+      var items = spPublicParse(v);
+      if (!items.length) { renderSpPublicAdd('Não reconheci esse link. Cole o link público da playlist (open.spotify.com/playlist/…).'); return; }
+      page.innerHTML = '<div class="greet">Puxando playlist…</div><div class="loading">Sem Premium, pelo link público</div>';
+      importPublicPlaylists(items, function (n) {
+        setPref('onboarded', true);
+        if (n) go('library'); else renderSpPublicAdd('Não consegui puxar agora. Confira se a playlist é pública e tente de novo.');
+      });
+      return;
+    }
     if (!v) { extMsg = 'Digite algo primeiro.'; go('ext'); return; }
     if (inputAct === 'ext-add-repo') {
       var full = v.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/$/, '');
@@ -1288,7 +1450,8 @@
     var h = '<div class="greet">Spotify</div>';
     if (msg) h += '<div class="notice">' + esc(msg) + '</div>';
     h += spNoticeHtml();
-    h += '<div class="notice">⚠️ Aviso Premium: o Spotify exige Premium ativo do <b>dono do app</b> para liberar a biblioteca em modo desenvolvimento. Sem isso, o login pode até entrar, mas a API bloqueia (403) — aí o Cafezeira avisa e segue no modo sem API: YouTube, rádio, favoritos e cache, sem travar.</div>';
+    h += '<div class="notice">⚠️ Ser dono do app <b>não dá Premium grátis</b>: o Spotify exige Premium ativo do dono para liberar a biblioteca inteira (privadas/curtidas) em modo desenvolvimento. Sem isso, o login pode até entrar, mas a API bloqueia (403). <b>Playlist pública puxa sem Premium</b>, aqui embaixo.</div>' +
+      '<div class="setrow foc" data-act="sp-public-add"><div class="t">🟢 Puxar playlists sem Premium</div><div class="s">Só playlists públicas, por QR no celular ou link — sem login</div></div>';
     if (spConnected()) {
       h += '<div class="about">Conectado' + (s.user ? ' como <b>' + esc(s.user) + '</b>' : '') +
         (spBlocked() ? '.<br>A API está bloqueada sem Premium, então a biblioteca não sincroniza agora — o que já está salvo continua tocando pelo YouTube.</div>'
@@ -1342,56 +1505,13 @@
       '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Cancelar</div></div>';
     focusFirst('.setrow');
   }
-  function spPkcePair(clientId) {
-    var redirect = SP_DEFAULT_REDIRECT;
-    var verifier = randStr(64);
-    var topic = 'cafezeira-' + randStr(32).replace(/[^A-Za-z0-9]/g, 'x');
-    var challenge = b64url(sha256(verifier));
-    spSave({ pkceVerifier: verifier, pkceTopic: topic });
-    var qrUrl, lines;
-    if (clientId) {
-      qrUrl = 'https://accounts.spotify.com/authorize?' + form({
-        response_type: 'code', client_id: clientId, scope: SP_SCOPES,
-        redirect_uri: redirect, state: topic + '.' + clientId,
-        code_challenge_method: 'S256', code_challenge: challenge });
-      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
-        '<p>2. Entre no Spotify <b>no celular</b> e autorize</p>' +
-        '<p>3. Pronto: a TV conecta e sincroniza sozinha</p>';
-    } else {
-      qrUrl = SP_CONNECT_URL + '#t=' + encodeURIComponent(topic) + '&c=' + encodeURIComponent(challenge);
-      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
-        '<p>2. No celular, toque em <b>Entrar com Spotify</b></p>' +
-        '<p>3. Pronto: a TV puxa tudo sozinha, sem digitar nada aqui</p>' +
-        '<p class="dim">Na primeira vez a página do celular pede uma colagem única; depois fica salvo lá.</p>';
-    }
-    pairScreen('Conectar Spotify', qrUrl, '', lines);
-    /* Canal temporario: o ntfy.sh bloqueou publicar de outros sites
-       (403/CORS), entao escutamos relays alternativos + MQTT retido.
-       O codigo so vale com a chave PKCE guardada nesta TV. */
+
+  /* Canal temporario TV<->celular (relays ntfy + MQTT retido). */
+  function pairListen(topic, gotPayload, onTimeout) {
     var RELAYS = ['https://ntfy.adminforge.de/', 'https://ntfy.mzte.de/'];
     var BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
     var done = false, tries = 0;
-    function gotPayload(payload) {
-      if (done || !payload) return;
-      var code = null, cid = null;
-      try { var m2 = JSON.parse(payload); code = m2.code || null; cid = m2.clientId || null; }
-      catch (e) { code = payload; }
-      if (!code) return;
-      done = true; stopPoll();
-      if (cid) spSave({ clientId: cid });
-      if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return; }
-      var w = document.querySelector('.pair-wait'); if (w) w.textContent = 'Autorização recebida! Conectando…';
-      spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
-          client_id: sp().clientId, code_verifier: sp().pkceVerifier },
-        function () {
-          if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
-          else { setPref('source', 'spotify'); setPref('onboarded', true); syncSpotify(false); go('home'); }
-        },
-        function (status, d) {
-          if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
-          else renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.');
-        });
-    }
+    function got(payload) { if (done || !payload) return; if (gotPayload(payload)) { done = true; stopPoll(); } }
     function pollRelay(base) {
       xhr2('GET', base + topic + '/json?poll=1&since=10m', null, null,
         function (d, status, text) {
@@ -1399,13 +1519,11 @@
           for (i = 0; i < ls.length; i++) {
             if (!ls[i]) continue;
             try { var msg = JSON.parse(ls[i]);
-              if (msg.event === 'message' && msg.message) gotPayload(msg.message);
+              if (msg.event === 'message' && msg.message) got(msg.message);
             } catch (e) {}
           }
         }, function () {});
     }
-    /* MQTT 3.1.1 minimo sobre WebSocket (ES5): assina o topico e recebe
-       a mensagem retida que o celular publicou. */
     function mqttBytes(str) { var u = unescape(encodeURIComponent(str)), a = [], i;
       for (i = 0; i < u.length; i++) a.push(u.charCodeAt(i) & 255); return a; }
     function mqttUtf(str) { var b = mqttBytes(str); return [b.length >> 8, b.length & 255].concat(b); }
@@ -1437,7 +1555,7 @@
             var tl = (body[0] << 8) | body[1], off = 2 + tl + (qos > 0 ? 2 : 0), payload = '';
             for (i = off; i < body.length; i++) payload += String.fromCharCode(body[i]);
             try { payload = decodeURIComponent(escape(payload)); } catch (e) {}
-            gotPayload(payload);
+            got(payload);
           }
         }
       };
@@ -1448,9 +1566,97 @@
     pollRelay(RELAYS[0]); pollRelay(RELAYS[1]);
     pollTimer = setInterval(function () {
       if (done) return;
-      if (++tries > 120) { stopPoll(); renderSpSetup('Tempo esgotado. Tente conectar de novo.'); return; }
+      if (++tries > 120) { stopPoll(); if (onTimeout) onTimeout(); return; }
       pollRelay(RELAYS[tries % RELAYS.length]);
     }, 3000);
+  }
+  function renderSpPublicAdd(msg) {
+    stopPoll(); tab = 'library'; renderTabs();
+    backFn = function () { go('library'); };
+    var list = publicPlaylists(), h = '<div class="greet">Playlists sem Premium</div>';
+    if (msg) h += '<div class="notice">' + esc(msg) + '</div>';
+    h += '<div class="about">Conectar <b>só para puxar playlists</b>, sem Premium e sem login:<br><br>' +
+      '1. No Spotify do celular, deixe a playlist <b>pública</b> e copie o link dela<br>' +
+      '2. Aperte <b>Puxar pelo celular (QR)</b> aqui e cole os links lá (um por linha)<br>' +
+      '3. A TV puxa nome, capa e faixas (até ~100 por playlist) e toca pelo equivalente no YouTube, sem anúncio<br><br>' +
+      'Honesto: playlist <b>privada</b>, curtidas e a biblioteca inteira não vêm por aqui — isso é a API, que exige Premium do dono do app. Ser dono não dá Premium grátis.</div>' +
+      '<div class="setrow foc" data-act="sp-public-qr"><div class="t">📱 Puxar pelo celular (QR)</div><div class="s">Cola os links das playlists públicas no celular</div></div>' +
+      '<div class="setrow foc" data-act="sp-public-type"><div class="t">⌨️ Digitar link na TV</div><div class="s">Link público open.spotify.com/playlist/…</div></div>' +
+      (list.length ? '<div class="setrow foc" data-act="sp-public-refresh"><div class="t">↻ Atualizar playlists públicas</div><div class="s">' + list.length + ' salva(s) nesta TV</div></div>' : '') +
+      shelfHtml('Já puxadas · sem Premium', list, 'sp-public') +
+      '<div class="setrow foc" data-act="tab" data-id="library"><div class="t">Voltar</div></div>';
+    page.innerHTML = h; focusFirst('.setrow');
+  }
+  function spPublicQr() {
+    var topic = 'cafezeira-pl-' + randStr(32).replace(/[^A-Za-z0-9]/g, 'x');
+    var qrUrl = SP_CONNECT_URL + '#playlists=' + encodeURIComponent(topic);
+    pairScreen('Puxar playlists sem Premium', qrUrl, '',
+      '<p>1. Aponte a câmera do celular para o QR</p>' +
+      '<p>2. Cole os links das suas playlists <b>públicas</b> (um por linha)</p>' +
+      '<p>3. Toque em <b>Enviar para a TV</b> — ela puxa sozinha, sem Premium</p>');
+    pairListen(topic, function (payload) {
+      var items = [];
+      try {
+        var m = JSON.parse(payload);
+        if (m && m.type === 'playlists' && m.links) items = spPublicParse(m.links.join('\n'));
+      } catch (e) { items = spPublicParse(payload); }
+      if (!items.length) return false;
+      var w = document.querySelector('.pair-wait');
+      if (w) w.textContent = 'Links recebidos! Puxando playlists…';
+      importPublicPlaylists(items, function (n) {
+        setPref('onboarded', true); setPref('source', 'spotify');
+        if (n) go('library');
+        else renderSpPublicAdd('Recebi os links, mas não consegui puxar. Confira se as playlists estão públicas.');
+      });
+      return true;
+    }, function () { renderSpPublicAdd('Tempo esgotado. Tente de novo pelo QR.'); });
+  }
+  function spPkcePair(clientId) {
+    var redirect = SP_DEFAULT_REDIRECT;
+    var verifier = randStr(64);
+    var topic = 'cafezeira-' + randStr(32).replace(/[^A-Za-z0-9]/g, 'x');
+    var challenge = b64url(sha256(verifier));
+    spSave({ pkceVerifier: verifier, pkceTopic: topic });
+    var qrUrl, lines;
+    if (clientId) {
+      qrUrl = 'https://accounts.spotify.com/authorize?' + form({
+        response_type: 'code', client_id: clientId, scope: SP_SCOPES,
+        redirect_uri: redirect, state: topic + '.' + clientId,
+        code_challenge_method: 'S256', code_challenge: challenge });
+      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
+        '<p>2. Entre no Spotify <b>no celular</b> e autorize</p>' +
+        '<p>3. Pronto: a TV conecta e sincroniza sozinha</p>';
+    } else {
+      qrUrl = SP_CONNECT_URL + '#t=' + encodeURIComponent(topic) + '&c=' + encodeURIComponent(challenge);
+      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
+        '<p>2. No celular, toque em <b>Entrar com Spotify</b></p>' +
+        '<p>3. Pronto: a TV puxa tudo sozinha, sem digitar nada aqui</p>' +
+        '<p class="dim">Na primeira vez a página do celular pede uma colagem única; depois fica salvo lá.</p>';
+    }
+    pairScreen('Conectar Spotify', qrUrl, '', lines);
+    /* Codigo so vale com a chave PKCE guardada nesta TV. */
+    function gotPayload(payload) {
+      if (!payload) return false;
+      var code = null, cid = null;
+      try { var m2 = JSON.parse(payload); code = m2.code || null; cid = m2.clientId || null; }
+      catch (e) { code = payload; }
+      if (!code) return false;
+      if (cid) spSave({ clientId: cid });
+      if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return true; }
+      var w = document.querySelector('.pair-wait'); if (w) w.textContent = 'Autorização recebida! Conectando…';
+      spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
+          client_id: sp().clientId, code_verifier: sp().pkceVerifier },
+        function () {
+          if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
+          else { setPref('source', 'spotify'); setPref('onboarded', true); syncSpotify(false); go('home'); }
+        },
+        function (status, d) {
+          if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
+          else renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.');
+        });
+      return true;
+    }
+    pairListen(topic, gotPayload, function () { renderSpSetup('Tempo esgotado. Tente conectar de novo.'); });
   }
 
   /* ---------- SnapTube: baixar equivalente ---------- */
@@ -1778,7 +1984,7 @@
     else if (a === 'open-artist') { var l4 = lists[el.getAttribute('data-list')] || []; var j4 = +el.getAttribute('data-idx'); if (l4[j4]) openArtist(l4[j4]); }
     else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
     else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
-    else if (a === 'sync-now') { syncSpotify(true); }
+    else if (a === 'sync-now') { refreshPublicPlaylists(); syncSpotify(true); }
     else if (a === 'update-now') { applyUpdate(); }
     else if (a === 'update-check') { updateMsg = 'Procurando atualização…'; renderSettings(); checkUpdate(true); }
     else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); }
@@ -1888,6 +2094,10 @@
     else if (a === 'set-eco') { setPref('eco', !prefs().eco); applyTheme(); homeCache = null; renderSettings(); }
     else if (a === 'signout') { spDisconnectAll(); renderSettings(); }
     else if (a === 'sp-setup') renderSpSetup();
+    else if (a === 'sp-public-add') renderSpPublicAdd();
+    else if (a === 'sp-public-qr') spPublicQr();
+    else if (a === 'sp-public-type') { inputText = ''; renderTextInput('Link da playlist pública', 'Cole/digite open.spotify.com/playlist/… e confirme', 'sp-public-link'); }
+    else if (a === 'sp-public-refresh') { page.innerHTML = '<div class="greet">Atualizando…</div><div class="loading">Playlists públicas, sem Premium</div>'; refreshPublicPlaylists(function () { renderSpPublicAdd('Playlists públicas atualizadas.'); }); }
     else if (a === 'sp-connect') spConnect();
     else if (a === 'sp-disconnect') { spDisconnectAll(); renderSpSetup('Desconectado e cliente antigo apagado. Conecte de novo pelo QR/link novo.'); }
     else if (a === 'key') {
@@ -1978,7 +2188,7 @@
   if (!prefs().xmas) { setPref('theme', 'natal'); setPref('quality', 320); setPref('xmas', true); }
   applyTheme();
   if (spConnected() || prefs().onboarded) go('home'); else renderWelcome();
-  if (spConnected() && spBlocked()) syncBadge('Spotify bloqueado sem Premium · modo sem API');
+  if (spConnected() && spBlocked()) syncBadge('Spotify sem Premium · playlists públicas pelo embed');
   else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();
   checkUpdate(false);

@@ -1,4 +1,4 @@
-# Auditoria Cafezeira × Revera × Spotify (2026-12-23, v0.9.0)
+# Auditoria Cafezeira × Revera × Spotify (2026-12-23, v0.10.0)
 
 App: Samsung Tizen 2017 (Chromium M47, ES5). Revera: Android/Android TV/
 Wear OS (Kotlin/Compose), sem versão Tizen. Autoria Cafezeira: cafezl,
@@ -14,6 +14,20 @@ só inspirado no Revera.
 | Capa | ✅ | Spotify até 640×640; YouTube hqdefault; v0.9 capa grande desfocada no fundo. Capa maior que 640 não é oficial. |
 | Vídeo de fundo às vezes | ✅ v0.9 | Canvas do Spotify não tem API pública. Equivalente: clipe do YouTube mudo atrás do Tocando agora (Às vezes/Sempre/Desligado em Configurações), até 720p, desligado no modo eco. Sincronia é aproximada (dois streams). |
 | App completo igual Revera | ⚠️ parcial | Ver listas abaixo. |
+
+## Implementado na v0.10.0 (via update.json)
+
+Spotify **só para puxar playlists, sem Premium**: playlist pública entra
+por QR no celular (cola os links em `connect.html#playlists=…`) ou link
+digitado na TV. Título/capa pelo **oEmbed oficial** (sem chave, CORS
+liberado) e faixas pelo **JSON público da página embed**
+(`open.spotify.com/embed/playlist/<id>`, `__NEXT_DATA__`, até ~100
+faixas), tocando pelo equivalente no YouTube. Playlist já salva no cache
+abre pelo embed mesmo com a API bloqueada (403). Limites honestos: só
+pública; privada/curtidas/biblioteca inteira seguem exigindo a Web API,
+que em modo desenvolvimento pede Premium ativo do **dono** do app — e
+ser dono não dá Premium grátis. O embed pode mudar de formato; nesse
+caso cai para o equivalente no YouTube pelo nome.
 
 ## Implementado na v0.9.0 (via update.json, sem baixar outro arquivo)
 

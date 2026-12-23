@@ -32,6 +32,7 @@ Autoria: **cafezl**.
 |---|---|
 | 📱 **Login Spotify só por QR** | Aponte a câmera, toque em Entrar no celular e a TV puxa tudo sozinha. Nada é digitado na TV. Client ID público já cadastrado em `spotify-config.json`. |
 | ⬆️ **Auto-atualização** | Aviso de nova versão na TV (igual ao Revera) + botão **Atualizar** em Configurações: baixa JS/CSS novos do manifest [`update.json`](update.json) no Pages, valida e aplica sozinho ao reiniciar — sem baixar outro `.wgt` na mão. Pacote completo só quando o manifest marcar `requiresWgt`. |
+| 🟢 **Playlists sem Premium (v0.10.0)** | Conectar **só para puxar playlists**: playlist **pública** entra por QR no celular (cola os links) ou link na TV — título/capa via oEmbed oficial, faixas via JSON público da página embed (até ~100), tocando pelo equivalente. Sem login, sem Premium. |
 | 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. |
 | ⬇️ **SnapTube** | Baixa o equivalente da música tocando na melhor qualidade: Biblioteca → Downloads + QR para baixar no celular. |
 | 🧩 **Loja de extensões** | **Loja / Instaladas** com busca, comunidade no GitHub (tópico `cafezeira-extension`) e adicionar por repositório, arquivo ou endereço — igual ao Revera, tudo em pt-BR. |
@@ -93,12 +94,18 @@ pacote inteiro (ícone/configuração) pede instalar o `.wgt` uma vez.
    **Entrar com Spotify** na página oficial.
 3. Autorize — a TV conecta sozinha e sincroniza sua biblioteca.
 
-> ⚠️ **Aviso Premium:** em modo desenvolvimento, o Spotify exige
-> **Premium ativo do dono do app** para liberar a biblioteca. Sem isso,
-> a API devolve **403** e o app fica bloqueado para sincronizar — não é
-> a conta de quem ouve. Nesse caso o Cafezeira avisa na TV e usa o
-> **modo sem API**: busca/play pelo YouTube equivalente, rádio ao vivo,
-> favoritos, recentes, downloads e o cache já salvo continuam tocando.
+> ⚠️ **Aviso Premium:** ser dono do app **não dá Premium grátis**. Em
+> modo desenvolvimento, o Spotify exige **Premium ativo do dono do app**
+> para liberar a biblioteca inteira (playlists privadas, curtidas). Sem
+> isso, a API devolve **403** — não é a conta de quem ouve.
+>
+> **Sem Premium, o caminho é playlist pública** (v0.10.0): Biblioteca →
+> **Puxar playlist do Spotify sem Premium** → QR no celular e cola os
+> links das playlists públicas (ou digita o link na TV). A TV puxa nome,
+> capa (oEmbed oficial) e faixas (JSON público da página embed, até ~100
+> por playlist) e toca pelo equivalente no YouTube, sem anúncio. Playlist
+> já salva no cache também abre por esse caminho mesmo com a API bloqueada.
+> Privada/curtidas seguem exigindo a API liberada.
 
 Como funciona por baixo: o Spotify exige um *app* registrado para liberar o
 login (é assim com todo app de terceiros; o Revera contorna usando a sessão

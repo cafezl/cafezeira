@@ -1,10 +1,10 @@
 {
-  "version": "0.9.0",
+  "version": "0.10.0",
   "released": "2026-12-23",
-  "notes": "Auditoria completa: video de fundo as vezes (Canvas), capa grande desfocada, letra com reserva, -10s/+10s, volume, fila editavel, playlists locais e enviar ao Spotify, seguir artista, pre-carrega a proxima, compartilhar por QR. Sem anuncio, ate 320 kbps quando a fonte permite.",
+  "notes": "Spotify so p/ puxar playlists, sem Premium: playlist publica por QR no celular (cola os links) ou link na TV; titulo/capa via oEmbed oficial e faixas via JSON publico da pagina embed (ate ~100), tocando pelo equivalente no YouTube sem anuncio. Playlist ja salva abre pelo embed mesmo com a API bloqueada. Privada/curtidas seguem exigindo Premium do dono do app (ser dono nao da Premium gratis).",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "22cdc3af9873a311bc97d76cabd862abe5f9e5f631d3c07e5d90c6da51d7af16",
+  "codeSha256": "3c3b96c74706cab7809fccacb6848e8a577849f2ad37a4e67014b6718f843d1d",
   "cssSha256": "f088d5ff3348b62b432bbde83d4ee11896a832fefd31af12fcc4139a413247c0",
   "requiresWgt": false,
   "wgtUrl": null,
