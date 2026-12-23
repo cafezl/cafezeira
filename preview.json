@@ -1,0 +1,36 @@
+{
+  "sections": [
+    {
+      "title": "Cafezeira",
+      "position": 0,
+      "title_display_mode": "AlwaysOn",
+      "tiles": [
+        {
+          "title": "Suas musicas",
+          "subtitle": "Spotify e YouTube",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "image_ratio": "16by9",
+          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"home\\\"}\"}",
+          "is_playable": true,
+          "position": 0
+        },
+        {
+          "title": "Biblioteca",
+          "subtitle": "Playlists e curtidas",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "image_ratio": "16by9",
+          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"library\\\"}\"}",
+          "position": 1
+        },
+        {
+          "title": "Buscar",
+          "subtitle": "Sem anuncio",
+          "image_url": "https://cafezl.github.io/cafezeira/assets/banner.svg",
+          "image_ratio": "16by9",
+          "action_data": "{\"values\":\"{\\\"screen\\\":\\\"search\\\"}\"}",
+          "position": 2
+        }
+      ]
+    }
+  ]
+}

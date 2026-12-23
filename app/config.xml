@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://cafezl.github.io/cafezeira-tizen" version="0.11.0" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://cafezl.github.io/cafezeira-tizen" version="0.11.1" viewmodes="maximized">
   <tizen:application id="Cafezeira1.Cafezeira" package="Cafezeira1" required_version="3.0"/>
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.normal.1920.1080"/>
   <icon src="icon.png"/>
+  <tizen:metadata key="http://samsung.com/tv/metadata/use.preview" value="endpoint_URL=https://cafezl.github.io/cafezeira/preview.json"/>
+  <tizen:app-control><tizen:src name="index.html" reload="disable"/><tizen:operation name="http://samsung.com/appcontrol/operation/eden_resume"/></tizen:app-control>
   <name>Cafezeira</name>
   <description>Cafezeira para Samsung Tizen TV, inspirado no Revera: Spotify com login só por QR e sincronização contínua, YouTube equivalente até 320 kbps, SnapTube para baixar, temas Cafezeira e Cafezitos, rádio ao vivo, letras sincronizadas, shuffle/repeat, AutoMix, timer de sono, tela preta, Loja de extensões, Início sem tela branca, auto-atualização pela vitrine e playlists publicas do Spotify sem Premium via oEmbed/embed. Autoria: cafezl.</description>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
