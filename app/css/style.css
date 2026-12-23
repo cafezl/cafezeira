@@ -693,3 +693,29 @@ body,#backdrop,#page,.tv-hero,.hero,.welcome-hero{background:#000!important}
 .setup-body .connectrow{margin-bottom:18px}
 .setup-body .setrow{margin-bottom:14px}
 .setup-open{border:3px solid #1DB954}
+
+/* v0.22.0 POPUP GIGANTE de atualizacao no MEIO da tela (modal) */
+#updatebanner{position:fixed;left:0;right:0;top:0;bottom:0;z-index:90;
+ background:rgba(0,0,0,.82);border:none;border-radius:0;padding:0;margin:0;
+ display:block;box-shadow:none;font-size:30px}
+#updatebanner.hidden{display:none}
+#updatebanner .ub-card{position:absolute;left:50%;top:50%;width:1240px;
+ margin-left:-620px;margin-top:-392px;background:#101014;
+ border:5px solid #1DB954;border-radius:36px;padding:44px 72px 40px;
+ text-align:center;box-shadow:0 40px 120px rgba(0,0,0,.9)}
+body.theme-cafezitos #updatebanner .ub-card{border-color:#FFD166;background:#061638}
+#updatebanner .ub-k{font-size:40px;font-weight:900;letter-spacing:4px;color:#FFD166}
+#updatebanner .ub-t{font-size:68px;font-weight:900;line-height:1.08;margin-top:14px;color:#fff}
+#updatebanner .ub-v{font-size:38px;margin-top:18px;color:#1DB954}
+#updatebanner .ub-s{font-size:32px;line-height:1.45;margin-top:20px;color:#E8E8EC}
+#updatebanner .ub-notes{font-size:24px;line-height:1.4;margin-top:22px;color:#A9A9B3;
+ max-height:104px;overflow:hidden}
+#updatebanner .ub-actions{margin-top:32px}
+#updatebanner .ub-btn{display:inline-block;background:#1DB954;color:#fff;
+ font-size:44px;font-weight:900;border-radius:999px;padding:28px 72px;margin-right:28px}
+#updatebanner .ub-x{display:inline-block;background:rgba(255,255,255,.12);color:#E8E8EC;
+ font-size:34px;font-weight:700;border-radius:999px;padding:26px 52px}
+#updatebanner .ub-hint{font-size:26px;margin-top:30px;color:#A9A9B3}
+#updatebanner .ub-btn.focused,#updatebanner .ub-x.focused{transform:none!important;
+ outline:7px solid #FFFFFF!important;
+ box-shadow:0 0 0 5px #FF2D78,0 18px 60px rgba(0,0,0,.7)!important;z-index:5;position:relative}

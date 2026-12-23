@@ -1,4 +1,8 @@
-/* Cafezeira Tizen v0.21.1
+/* Cafezeira Tizen v0.22.0
+   v0.22.0: aviso de atualizacao vira POPUP GIGANTE no MEIO da tela
+   (fundo escurecido, 'IMPORTANTE! Atualize pra nao perder...',
+   botao Atualizar enorme ja focado - OK direto; Depois/Voltar
+   fecha; foco preso no popup, nao escapa pra tela atras).
    v0.21.0: foco CENTRALIZADO na tela ao subir/descer (item focado
    fica no meio, nao some na borda); Inicio: Musicas em alta e
    Artistas populares em cima, Navegar por genero embaixo, sem
@@ -119,7 +123,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.21.1';
+  var APP_VERSION = '0.22.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -225,8 +229,13 @@
       k: el.getAttribute('data-k') } : null;
   }
   function inPage(el) { var n = el; while (n) { if (n === page) return true; n = n.parentNode; } return false; }
+  function updatePopupOpen() {
+    var el = document.getElementById('updatebanner');
+    return !!(el && el.className !== 'hidden' && el.innerHTML);
+  }
   function focList() {
-    var n = document.querySelectorAll('.foc'), out = [], i, r;
+    /* Popup de atualizacao aberto = modal: o foco fica preso nele. */
+    var n = document.querySelectorAll(updatePopupOpen() ? '#updatebanner .foc' : '.foc'), out = [], i, r;
     for (i = 0; i < n.length; i++) {
       r = n[i].getBoundingClientRect();
       if (r.width > 0 && r.height > 0) out.push(n[i]);
@@ -1369,10 +1378,20 @@
       el.innerHTML = ''; el.className = 'hidden'; return;
     }
     el.className = '';
-    el.innerHTML = '<span class="ub-txt">⬆️ Nova versão do Cafezeira: <b>v' + esc(updateInfo.version) + '</b>' +
-      (updateInfo.notes ? ' · ' + esc(updateInfo.notes) : '') + '</span>' +
-      '<span class="ub-btn foc" data-act="update-now">Atualizar</span>' +
-      '<span class="ub-x foc" data-act="update-dismiss">Depois</span>';
+    var notes = updateInfo.notes ? String(updateInfo.notes) : '';
+    if (notes.length > 240) notes = notes.slice(0, 240) + '…';
+    el.innerHTML = '<div class="ub-card">' +
+      '<div class="ub-k">⚠️ IMPORTANTE!</div>' +
+      '<div class="ub-t">Atualize o Cafezeira agora</div>' +
+      '<div class="ub-v">Nova versão <b>v' + esc(updateInfo.version) + '</b> chegou!</div>' +
+      '<div class="ub-s">Atualize pra não perder as correções e novidades.<br>' +
+      'Leva poucos segundos e <b>não apaga nada</b>: suas playlists,<br>' +
+      'configurações e login ficam do jeitinho que estão.</div>' +
+      (notes ? '<div class="ub-notes">' + esc(notes) + '</div>' : '') +
+      '<div class="ub-actions">' +
+      '<span class="ub-btn foc" data-act="update-now">⬆️ Atualizar agora</span>' +
+      '<span class="ub-x foc" data-act="update-dismiss">Depois</span></div>' +
+      '<div class="ub-hint">Aperte <b>OK</b> no controle para atualizar</div></div>';
     /* Foco ja nasce no Atualizar: OK direto, sem descer ate la. */
     var ub = el.querySelector('.ub-btn'); if (ub) setFocus(ub);
   }
@@ -2871,7 +2890,7 @@
     }
     else if (a === 'update-now') { applyUpdate(); }
     else if (a === 'update-check') { updateMsg = 'Procurando atualização…'; renderSettings(); checkUpdate(true); }
-    else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); }
+    else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); var pf = document.querySelector('#page .foc, .tab.active'); if (pf) setFocus(pf); }
     else if (a === 'sync-interval') {
       var opts = [1, 5, 15, 30, 0], oi = opts.indexOf(prefs().syncMin);
       setPref('syncMin', opts[(oi + 1) % opts.length]); scheduleSync(); renderSettings();
@@ -3014,7 +3033,12 @@
     else if (k === 40) move('down');
     else if (k === 13) { if (focused) act(focused); }
     else if (k === 10009 || k === 461 || k === 8) {
-      if (backFn) { exitArmAt = 0; var fn = backFn; backFn = null; fn(); }
+      if (updatePopupOpen()) {
+        if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version);
+        renderUpdateBanner();
+        var pf2 = document.querySelector('#page .foc, .tab.active'); if (pf2) setFocus(pf2);
+      }
+      else if (backFn) { exitArmAt = 0; var fn = backFn; backFn = null; fn(); }
       else if (tab === 'now') { exitArmAt = 0; go(fromTab); }
       else if (tab !== 'home') { exitArmAt = 0; go('home'); }
       else if (exitArmAt && Date.now() - exitArmAt <= 2500) {
