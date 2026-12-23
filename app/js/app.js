@@ -1,4 +1,11 @@
-/* Cafezeira Tizen v0.24.0
+/* Cafezeira Tizen v0.25.0
+   v0.25.0: PACOTE COMPLETO (.wgt) com tudo dentro p/ instalar pelo
+   CMD uma vez: bootloader corrigido (BASE = versao do pacote; OTA
+   velho guardado na TV nao ganha mais do pacote novo instalado),
+   conferencia de hash reforcada (aceita o arquivo com/sem BOM e
+   com quebra de linha CRLF/LF, registra o hash recebido no log se
+   recusar) e link de download do pacote sempre no update.json
+   (requiresWgt + wgtUrl) e na tela de atualizacao.
    v0.24.0: parede preta da esquerda preenchida (tocando agora,
    atalhos, status e ultimos registros na coluna da biblioteca);
    log monitorado: erro global registrado e recuperacao automatica
@@ -146,7 +153,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.24.0';
+  var APP_VERSION = '0.25.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -1437,6 +1444,19 @@
     for (i = 0; i < bin.length; i++) out += ('0' + bin.charCodeAt(i).toString(16)).slice(-2);
     return out;
   }
+  /* Conferencia do arquivo baixado: o mesmo arquivo pode chegar com
+     BOM ou quebra de linha CRLF dependendo da vitrine/espelho; o hash
+     tem que conferir em qualquer dessas formas, senao dava o erro
+     'arquivo nao passou na conferencia' com o arquivo certo. */
+  function hashOk(text, expected) {
+    if (!expected) return true;
+    var t = String(text || '');
+    if (sha256HexUtf8(t) === expected) return true;
+    var n = t.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (n !== t && sha256HexUtf8(n) === expected) return true;
+    logEvent('erro', 'Conferencia: esperado ' + String(expected).slice(0, 12) + '…, recebido ' + sha256HexUtf8(n).slice(0, 12) + '… (' + n.length + ' caracteres)');
+    return false;
+  }
   function renderUpdateBanner() {
     var el = document.getElementById('updatebanner'); if (!el) return;
     var dismissed = store('cafezeira_update_dismissed');
@@ -1521,14 +1541,14 @@
     }
     fetchValid(codeUrls, 0, function (code) {
       return code.length > 10000 && code.indexOf('Cafezeira Tizen v' + m.version) >= 0 &&
-        (!m.codeSha256 || sha256HexUtf8(code) === m.codeSha256);
+        hashOk(code, m.codeSha256);
     }, function (code) {
       try { new Function(code); } catch (e) {
         updateMsg = 'Atualização não aplicada: arquivo novo não passou na conferência.';
         logEvent('erro', updateMsg); if (tab === 'settings') renderSettings(); return;
       }
       fetchValid(cssUrls, 0, function (css) {
-        return css.length > 1000 && (!m.cssSha256 || sha256HexUtf8(css) === m.cssSha256);
+        return css.length > 1000 && hashOk(css, m.cssSha256);
       }, function (css) {
         store('cafezeira_ota', { version: m.version, js: code, css: css, at: Date.now() });
         updateMsg = 'Atualizado para v' + m.version + '! Reiniciando o Cafezeira…'; logEvent('update', updateMsg);
@@ -1549,7 +1569,13 @@
     var url = m.wgtUrl || 'https://cafezl.github.io/cafezeira/';
     page.innerHTML = '<div class="greet">Atualizar para v' + esc(m.version) + '</div>' +
       '<div class="about">Esta versão muda o pacote inteiro (ícone/configuração), então precisa instalar o <b>.wgt</b> uma vez pelo PC, igual à primeira instalação — a Tizen não deixa o app se instalar sozinho.<br><br>' +
-      'Aponte o celular para o QR ou abra:<br><b>' + esc(url) + '</b></div>' +
+      'Aponte o celular para o QR ou abra no PC:<br><b>' + esc(url) + '</b><br><br>' +
+      'Baixe o <b>Cafezeira-Tizen-v' + esc(m.version) + '.wgt</b> (pacote completo, tudo dentro), ' +
+      'ponha na pasta TIZEM TV e rode no CMD, um comando por vez:<br>' +
+      '<b>mkdir cafezeira-app</b><br><b>tar -xf Cafezeira-Tizen-v' + esc(m.version) + '.wgt -C cafezeira-app</b><br>' +
+      '<b>tizen package -t wgt -s cafezinho-tizem -- cafezeira-app</b><br>' +
+      '<b>copy cafezeira-app\\Cafezeira.wgt Cafezeira-assinado.wgt</b><br>' +
+      '<b>tizen install -n Cafezeira-assinado.wgt -t UN50MU6100</b></div>' +
       '<div class="pair"><div class="pair-qr">' + qrImg(url, 320) + '</div></div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');

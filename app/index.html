@@ -24,7 +24,7 @@
    local, roda eles; senao, roda o pacote. Se o codigo baixado falhar,
    volta para o pacote sozinho. */
 (function () {
-  var BASE = '0.9.0';
+  var BASE = '0.25.0'; /* versao DESTE pacote: OTA guardado so roda se for MAIOR que o pacote instalado */
   function cmp(a, b) {
     var pa = String(a || '0').split('.'), pb = String(b || '0').split('.'), i, x, y;
     for (i = 0; i < 3; i++) { x = parseInt(pa[i], 10) || 0; y = parseInt(pb[i], 10) || 0;
@@ -34,6 +34,7 @@
   var ota = null;
   try { ota = JSON.parse(localStorage.getItem('cafezeira_ota') || 'null'); } catch (e) {}
   var useOta = !!(ota && ota.js && cmp(ota.version, BASE) > 0);
+  if (ota && !useOta) { try { localStorage.removeItem('cafezeira_ota'); } catch (e) {} } /* pacote completo novo ganha do OTA velho guardado */
   if (useOta && ota.css) {
     var st = document.createElement('style'); st.textContent = ota.css;
     document.head.appendChild(st);
