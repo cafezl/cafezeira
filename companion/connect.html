@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafezeira — conectar Spotify</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -10%,rgba(255,45,120,.4),transparent 60%),#000;color:#F2F2F5;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;padding:40px 22px 64px}
+h1{font-size:44px;margin:0}h1 span{color:#FF2D78}
+p{font-size:18px;line-height:1.6;color:#C9C9CE;max-width:520px;margin:16px auto}
+.card{max-width:520px;margin:24px auto;background:#111113;border:1px solid #26262a;border-radius:22px;padding:26px;text-align:left}
+.btn{display:block;width:100%;background:#1DB954;color:#fff;border:0;text-decoration:none;font-weight:800;font-size:20px;padding:18px;border-radius:999px;margin:14px 0;cursor:pointer;text-align:center}
+.btn.ghost{background:#1c1c1f;color:#F2F2F5;border:1px solid #333;font-size:16px;padding:14px}
+input{width:100%;background:#000;border:1px solid #333;border-radius:14px;color:#F2F2F5;font-size:17px;padding:16px;margin:8px 0}
+code{background:#1c1c1f;border-radius:8px;padding:2px 8px;word-break:break-all;font-size:14px}
+ol{color:#C9C9CE;line-height:1.75;font-size:16px;padding-left:22px}
+.small{font-size:14px;color:#8A8A8E}
+#setup{display:none}
+</style>
+</head>
+<body>
+<h1>☕ Cafe<span>zeira</span></h1>
+<p id="msg">Conectando sua TV ao Spotify…</p>
+
+<div class="card" id="setup">
+  <p style="margin-top:0"><strong>Primeira vez:</strong> o Spotify exige um “app” gratuito do dono do Cafezeira para liberar o login. É uma vez só — depois fica salvo neste celular e a TV nunca pede nada.</p>
+  <ol>
+    <li>Toque no botão abaixo e entre com sua conta Spotify.</li>
+    <li><strong>Create app</strong> → nome <code>Cafezeira</code>, marque <strong>Web API</strong>.</li>
+    <li>Em <strong>Redirect URIs</strong>, cole:<br><code id="redirect">https://cafezl.github.io/cafezeira/spotify-callback.html</code></li>
+    <li>Salve, copie o <strong>Client ID</strong> e cole aqui embaixo.</li>
+  </ol>
+  <a class="btn ghost" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Abrir o painel do Spotify</a>
+  <input id="cid" placeholder="Cole o Client ID aqui" autocomplete="off" autocapitalize="none">
+  <p class="small">Client ID não é senha e não dá acesso à sua conta sozinho. Nenhum Client Secret é pedido, aqui ou na TV.</p>
+</div>
+
+<button class="btn" id="go">Entrar com Spotify</button>
+<p class="small">Você entra na página oficial do Spotify, neste celular. A TV recebe só a autorização e conecta sozinha.</p>
+
+<script>
+(function () {
+  var SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-library-modify user-top-read user-read-private user-read-recently-played user-read-currently-playing user-read-playback-state user-follow-read';
+  var REDIRECT = 'https://cafezl.github.io/cafezeira/spotify-callback.html';
+  var h = {};
+  location.hash.replace(/[#&]([^=]+)=([^&]*)/g, function (_, k, v) { h[k] = decodeURIComponent(v); });
+  var msg = document.getElementById('msg');
+  var setup = document.getElementById('setup');
+  var input = document.getElementById('cid');
+  var saved = '';
+  try { saved = localStorage.getItem('cafezeira_client_id') || ''; } catch (e) {}
+  if (saved) input.value = saved;
+  if (!h.t || !h.c) {
+    msg.textContent = 'Abra esta página pelo QR que aparece na TV (Extensões → Conectar Spotify).';
+    document.getElementById('go').style.display = 'none';
+    return;
+  }
+  function authorize(clientId) {
+    try { localStorage.setItem('cafezeira_client_id', clientId); } catch (e) {}
+    var q = 'response_type=code&client_id=' + encodeURIComponent(clientId) +
+      '&scope=' + encodeURIComponent(SCOPES) +
+      '&redirect_uri=' + encodeURIComponent(REDIRECT) +
+      '&state=' + encodeURIComponent(h.t + '.' + clientId) +
+      '&code_challenge_method=S256&code_challenge=' + encodeURIComponent(h.c);
+    location.href = 'https://accounts.spotify.com/authorize?' + q;
+  }
+  document.getElementById('go').onclick = function () {
+    var cid = (input.value || '').replace(/\s/g, '');
+    if (!cid) {
+      setup.style.display = 'block';
+      msg.textContent = 'Falta só a colagem única aqui embaixo. Depois disso, é só entrar.';
+      input.focus();
+      return;
+    }
+    authorize(cid);
+  };
+  /* Se o dono do projeto ja cadastrou o Client ID publico na vitrine,
+     entra direto, sem mostrar nada: QR -> Spotify -> TV conectada. */
+  fetch('spotify-config.json?v=' + Date.now()).then(function (r) { return r.json(); }).then(function (cfg) {
+    if (cfg && cfg.clientId) {
+      msg.textContent = 'Indo para o login oficial do Spotify…';
+      authorize(cfg.clientId);
+    } else if (!saved) {
+      setup.style.display = 'block';
+      msg.textContent = 'Quase lá: uma colagem única neste celular e a TV conecta sozinha.';
+    } else {
+      msg.textContent = 'Toque em Entrar com Spotify e autorize. A TV conecta sozinha.';
+    }
+  }).catch(function () {
+    if (!saved) setup.style.display = 'block';
+    msg.textContent = 'Toque em Entrar com Spotify e autorize. A TV conecta sozinha.';
+  });
+})();
+</script>
+</body>
+</html>

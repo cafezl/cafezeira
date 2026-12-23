@@ -13,7 +13,6 @@ code{word-break:break-all;font-size:12px;color:#8A8A8E}
 <body>
 <h1>Cafezeira</h1>
 <p id="msg">Devolvendo a autorização para a TV…</p>
-<p><code id="code"></code></p>
 <script>
 (function () {
   var q = {};
@@ -21,11 +20,14 @@ code{word-break:break-all;font-size:12px;color:#8A8A8E}
   var msg = document.getElementById('msg');
   if (q.error) { msg.textContent = 'Autorização cancelada no Spotify. Volte à TV e tente de novo.'; return; }
   if (!q.code || !q.state) { msg.textContent = 'Faltou o código do Spotify. Volte à TV e tente de novo.'; return; }
-  document.getElementById('code').textContent = q.code;
-  /* O codigo so vale junto da chave PKCE guardada na TV; o topico e aleatorio e temporario. */
-  fetch('https://ntfy.sh/' + encodeURIComponent(q.state), {
+  /* state = topico temporario + Client ID publico (sem segredo).
+     O codigo so vale junto da chave PKCE guardada na TV. */
+  var dot = q.state.indexOf('.');
+  var topic = dot > 0 ? q.state.slice(0, dot) : q.state;
+  var clientId = dot > 0 ? q.state.slice(dot + 1) : '';
+  fetch('https://ntfy.sh/' + encodeURIComponent(topic), {
     method: 'POST',
-    body: JSON.stringify({ code: q.code })
+    body: JSON.stringify({ code: q.code, clientId: clientId })
   }).then(function (r) {
     msg.textContent = r.ok
       ? 'Pronto! Olhe para a TV: ela conecta sozinha em alguns segundos. Pode fechar esta página.'

@@ -4,43 +4,120 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cafezeira — música na sua Samsung Tizen TV</title>
-<meta name="description" content="Cafezeira: Spotify, YouTube equivalente, rádio ao vivo e letras na Samsung Tizen TV, sem TV Box. Inspirado no Revera, autoria cafezl.">
+<meta name="description" content="Cafezeira: Spotify com login só por QR, YouTube equivalente até 320 kbps, SnapTube, temas Cafezeira e Cafezitos, rádio e letras na Samsung Tizen TV, sem TV Box. Inspirado no Revera, autoria cafezl.">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#000;color:#F2F2F5;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-.hero{text-align:center;padding:72px 24px 40px;background:radial-gradient(ellipse at 50% -10%,rgba(255,45,120,.35),transparent 60%)}
-h1{font-size:64px;margin:0;letter-spacing:-1px}h1 span{color:#FF2D78}
-.tag{font-size:22px;color:#C9C9CE;margin:12px 0 28px}
-.btn{display:inline-block;background:#FF2D78;color:#fff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:999px;margin:4px}
-.btn.ghost{background:#1c1c1f;color:#F2F2F5;border:1px solid #333}
-.grid{max-width:980px;margin:0 auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
-.card{background:#111113;border:1px solid #26262a;border-radius:20px;padding:24px}
-.card h3{margin:0 0 8px;font-size:20px}.card p{margin:0;color:#C9C9CE;line-height:1.55}
-.pill{display:inline-block;background:#1c1c1f;border:1px solid #333;border-radius:999px;padding:6px 14px;margin:3px;font-size:14px}
-footer{text-align:center;color:#8A8A8E;padding:40px 24px 56px;line-height:1.7}
-a{color:#FF2D78}
+*{box-sizing:border-box}
+body{margin:0;color:#F2F2F5;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+background:radial-gradient(ellipse at 85% -10%,rgba(255,45,120,.45),transparent 55%),
+radial-gradient(ellipse at 0% 0%,rgba(255,209,102,.22),transparent 50%),
+linear-gradient(160deg,#061638,#000 55%)}
+.hero{text-align:center;padding:64px 24px 34px}
+.logo{width:132px;height:132px;margin:0 auto 8px;filter:drop-shadow(0 18px 44px rgba(255,45,120,.45))}
+h1{font-size:68px;margin:0;letter-spacing:-1.5px}h1 span{color:#FF2D78}
+.tag{font-size:23px;color:#E8E2D4;margin:12px auto 24px;max-width:640px;line-height:1.5}
+.btn{display:inline-block;background:#FF2D78;color:#fff;text-decoration:none;font-weight:800;padding:15px 30px;border-radius:999px;margin:4px;box-shadow:0 10px 30px rgba(255,45,120,.35)}
+.btn.gold{background:linear-gradient(135deg,#FFD166,#c9930a);color:#061638;box-shadow:0 10px 30px rgba(255,209,102,.3)}
+.btn.ghost{background:rgba(255,255,255,.07);color:#F2F2F5;border:1px solid #3a3a40;box-shadow:none}
+.pill{display:inline-block;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:7px 15px;margin:3px;font-size:14px}
+.tv{max-width:920px;margin:38px auto 6px;background:#000;border:3px solid #26262a;border-radius:26px;padding:26px 30px 34px;text-align:left;box-shadow:0 34px 90px rgba(0,0,0,.65)}
+.tv-tabs{text-align:center;margin-bottom:26px}
+.tv-tabs span{display:inline-block;background:rgba(255,255,255,.14);border-radius:999px;padding:8px 18px;margin:2px;font-size:14px;color:#C9C9CE}
+.tv-tabs .on{background:#E5E1E6;color:#1B1B1F;font-weight:700}
+.tv h2{margin:0 0 4px;font-size:34px}.tv .sub{color:#8A8A8E;margin-bottom:20px}
+.shelf{display:flex;gap:16px;overflow:hidden}
+.cover{flex:0 0 148px;height:148px;border-radius:16px;position:relative}
+.cover i{position:absolute;inset:auto 12px 10px 12px;font-style:normal;font-size:13px;font-weight:700;text-shadow:0 2px 8px #000}
+.c1{background:linear-gradient(135deg,#FF2D78,#7C3AED)}.c2{background:linear-gradient(135deg,#FFD166,#c9930a)}
+.c3{background:linear-gradient(135deg,#1DB954,#0a5c2e)}.c4{background:linear-gradient(135deg,#2D9CDB,#123a8f)}
+.c5{background:linear-gradient(135deg,#ff7a45,#a83232)}
+.grid{max-width:1040px;margin:0 auto;padding:26px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:rgba(17,17,19,.88);border:1px solid #26262a;border-radius:22px;padding:26px}
+.card h3{margin:0 0 8px;font-size:21px}.card p{margin:0;color:#C9C9CE;line-height:1.6}
+.card .big{font-size:34px;display:block;margin-bottom:10px}
+h2.sec{text-align:center;font-size:38px;margin:44px 20px 6px}
+p.secsub{text-align:center;color:#C9C9CE;margin:0 20px 10px;font-size:18px}
+.theme{border-radius:22px;padding:26px;min-height:210px}
+.theme.cafezeira{background:#000;border:1px solid #26262a}
+.theme.cafezitos{background:linear-gradient(160deg,#061638,#0d2a63);border:1px solid rgba(255,209,102,.5);color:#FFF6DE}
+.theme .sw{display:inline-block;width:54px;height:54px;border-radius:14px;margin:0 8px 14px 0}
+.steps{max-width:760px;margin:0 auto;padding:10px 24px 8px}
+.step{display:flex;gap:18px;align-items:flex-start;background:rgba(17,17,19,.88);border:1px solid #26262a;border-radius:20px;padding:20px 24px;margin:12px 0}
+.step b.n{flex:0 0 44px;height:44px;line-height:44px;text-align:center;border-radius:50%;background:#FF2D78;font-size:20px}
+.step p{margin:4px 0 0;color:#C9C9CE;line-height:1.55}
+footer{text-align:center;color:#8A8A8E;padding:44px 24px 60px;line-height:1.7}
+a{color:#FFD166}
+@media(max-width:640px){h1{font-size:48px}.shelf .cover{flex-basis:112px;height:112px}}
 </style>
 </head>
 <body>
 <div class="hero">
-  <h1>☕ Cafe<span>zeira</span></h1>
-  <p class="tag">Música na sua Samsung Tizen TV, sem TV Box.</p>
+  <svg class="logo" viewBox="0 0 512 512" role="img" aria-label="Xícara de café do Cafezeira">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#061638"/><stop offset="1" stop-color="#FF2D78"/></linearGradient></defs>
+    <rect width="512" height="512" rx="110" fill="url(#g)"/>
+    <path d="M215 175 q-28-34 0-62 q28-28 0-58" fill="none" stroke="#FFF1C8" stroke-width="17" stroke-linecap="round"/>
+    <path d="M285 175 q-28-34 0-62 q28-28 0-58" fill="none" stroke="#FFF1C8" stroke-width="17" stroke-linecap="round"/>
+    <circle cx="338" cy="86" r="24" fill="#FFD166"/><rect x="356" y="34" width="15" height="56" fill="#FFD166"/>
+    <path d="M356 34 l52 18 v34 l-52-18z" fill="#FFD166"/>
+    <ellipse cx="256" cy="402" rx="142" ry="26" fill="#fff"/><ellipse cx="256" cy="400" rx="104" ry="17" fill="#FFD166"/>
+    <rect x="146" y="215" width="205" height="168" rx="36" fill="#fff"/>
+    <ellipse cx="248" cy="222" rx="88" ry="24" fill="#5c3014"/>
+    <path d="M351 252 q74 8 66 58 q-7 46-70 44" fill="none" stroke="#fff" stroke-width="27"/>
+    <rect x="146" y="300" width="205" height="46" rx="16" fill="#FF2D78"/>
+    <ellipse cx="248" cy="323" rx="21" ry="27" fill="#5c3014"/>
+    <path d="M248 300 q10 23 0 46" fill="none" stroke="#FFF1C8" stroke-width="5"/>
+  </svg>
+  <h1>Cafe<span>zeira</span></h1>
+  <p class="tag">Sua música na Samsung Tizen TV, sem TV Box — Spotify por QR, som até 320 kbps e café passado na hora.</p>
   <div>
-    <span class="pill">🎧 Spotify</span><span class="pill">▶️ YouTube equivalente</span>
-    <span class="pill">📻 Rádio ao vivo</span><span class="pill">🎤 Letras</span>
-    <span class="pill">🔄 Sync contínuo</span>
-    <span class="pill">🔌 Extensões</span><span class="pill">🌙 Timer de sono</span>
+    <span class="pill">📱 Login Spotify só por QR</span><span class="pill">🎧 320 kbps</span>
+    <span class="pill">⬇️ SnapTube</span><span class="pill">🎨 Temas</span>
+    <span class="pill">▶️ YouTube equivalente</span><span class="pill">📻 Rádio</span>
+    <span class="pill">🎤 Letras sincronizadas</span><span class="pill">🔄 Sync contínuo</span>
   </div>
-  <p style="margin-top:32px">
+  <p style="margin-top:30px">
     <a class="btn" href="https://github.com/cafezl/cafezeira">Ver no GitHub</a>
-    <a class="btn ghost" href="https://github.com/cafezl/cafezeira#instala%C3%A7%C3%A3o">Como instalar</a>
+    <a class="btn gold" href="https://github.com/cafezl/cafezeira#instala%C3%A7%C3%A3o">Como instalar</a>
+    <a class="btn ghost" href="connect.html">Conectar Spotify</a>
   </p>
+  <div class="tv" aria-hidden="true">
+    <div class="tv-tabs"><span class="on">Início</span><span>Biblioteca</span><span>Buscar</span><span>Tocando agora</span><span>Extensões</span><span>Configurações</span></div>
+    <h2>Boa noite</h2><div class="sub">Cafezeira · Spotify sincronizado · rádio ao vivo · letras na sua Samsung</div>
+    <div class="shelf">
+      <div class="cover c1"><i>Suas playlists</i></div><div class="cover c2"><i>Músicas curtidas</i></div>
+      <div class="cover c3"><i>Mais ouvidas</i></div><div class="cover c4"><i>Downloads</i></div>
+      <div class="cover c5"><i>Rádios do Brasil</i></div>
+    </div>
+  </div>
 </div>
+
+<h2 class="sec">Tudo que o Revera faz, na sua Tizen</h2>
+<p class="secsub">Adaptado ao que uma TV de 2017 aguenta — sem TV Box e sem digitar nada no controle.</p>
 <div class="grid">
-  <div class="card"><h3>🎧 Spotify sincronizado</h3><p>Playlists, curtidas, recentes, álbuns e artistas atualizando sozinhos na TV. Curtir aqui sincroniza de volta, e dá para seguir o que toca no celular.</p></div>
-  <div class="card"><h3>▶️ Toca pelo YouTube</h3><p>Ao tocar uma faixa, o Cafezeira acha a mesma música no YouTube/YouTube Music e toca o áudio, sem DRM.</p></div>
-  <div class="card"><h3>📺 TV antiga também</h3><p>Feito para Tizen 3.0 em diante, inclusive modelos de 2017. Controle remoto completo, sem TV Box.</p></div>
-  <div class="card"><h3>📻 Rádio + letras</h3><p>Estações brasileiras ao vivo por gênero e letras no player em tela cheia, com fila e favoritos.</p></div>
+  <div class="card"><span class="big">📱</span><h3>Login Spotify só por QR</h3><p>Aponte a câmera, entre no celular e a TV puxa tudo sozinha: playlists, curtidas, recentes, álbuns e artistas, sincronizando sempre. Nada de digitar código na TV.</p></div>
+  <div class="card"><span class="big">🎧</span><h3>Áudio até 320 kbps</h3><p>Ao tocar, o Cafezeira acha a mesma música no YouTube/YouTube Music e escolhe a melhor fonte disponível, até 320 kbps, sem DRM. Conta gratuita serve.</p></div>
+  <div class="card"><span class="big">⬇️</span><h3>Extensão SnapTube</h3><p>Baixe o equivalente da música tocando na melhor qualidade: fica em Biblioteca → Downloads e um QR baixa também no celular.</p></div>
+  <div class="card"><span class="big">🔌</span><h3>Extensões igual ao Revera</h3><p>Spotify Pro, YouTube equivalente, SnapTube, sincronização, seguir o celular, AutoMix, rádio e letras — cada uma com liga/desliga.</p></div>
+  <div class="card"><span class="big">🎤</span><h3>Player completo</h3><p>Letras sincronizadas rolando, fila, shuffle, repeat, AutoMix, curtir sincronizado de volta, timer de sono e tela preta.</p></div>
+  <div class="card"><span class="big">📺</span><h3>TV antiga também</h3><p>Feito para Tizen 3.0 em diante, inclusive modelos de 2017 com pouquíssimo espaço: o app inteiro tem poucos KB.</p></div>
 </div>
+
+<h2 class="sec">Temas</h2>
+<p class="secsub">Configurações → Temas. Troca na hora, fica salvo na TV.</p>
+<div class="grid">
+  <div class="theme cafezeira"><span class="sw" style="background:#FF2D78"></span><span class="sw" style="background:#7C3AED"></span><span class="sw" style="background:#E5E1E6"></span>
+    <h3>1 · Cafezeira</h3><p style="color:#C9C9CE;line-height:1.6">Preto e rosa <strong>#FF2D78</strong>, abas em pílula e prateleiras de capas — igual ao Revera.</p></div>
+  <div class="theme cafezitos"><span class="sw" style="background:#FFD166"></span><span class="sw" style="background:#c9930a"></span><span class="sw" style="background:#FFF1C8"></span>
+    <h3>2 · Cafezitos</h3><p style="color:#D8E1F5;line-height:1.6">Azul-marinho e dourado, inspirado na vitrine dos scripts Cafezitos.</p></div>
+</div>
+
+<h2 class="sec">Conectar o Spotify</h2>
+<div class="steps">
+  <div class="step"><b class="n">1</b><p>Na TV: <strong>Extensões → Conectar Spotify → Conectar com QR</strong>.</p></div>
+  <div class="step"><b class="n">2</b><p>Aponte a câmera do celular para o QR e entre na página oficial do Spotify.</p></div>
+  <div class="step"><b class="n">3</b><p>Autorize. A TV conecta sozinha e já sincroniza sua biblioteca.</p></div>
+</div>
+
 <footer>
   Feito por <strong>cafezl</strong> · Inspirado no Revera<br>
   Código aberto em <a href="https://github.com/cafezl/cafezeira">github.com/cafezl/cafezeira</a>

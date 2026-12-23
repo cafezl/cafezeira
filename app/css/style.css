@@ -133,3 +133,35 @@ body{background:#000;color:#F2F2F5;font-family:sans-serif;overflow:hidden;width:
 .lyr{color:rgba(255,255,255,.45);padding:6px 0}
 .lyr.cur{color:#fff;font-weight:bold;font-size:34px}
 #np-panel{overflow:hidden}
+
+/* v0.5 temas: Cafezeira (padrao, rosa/Revera) e Cafezitos (azul+dourado) */
+.themegrid{padding:10px 72px}
+.themecard{display:inline-block;width:820px;vertical-align:top;background:#141416;border-radius:24px;padding:28px;margin:0 28px 28px 0}
+.themecard.focused{outline:5px solid #E5E1E6}
+.themecard.sel{outline:3px solid #FF2D78}
+.theme-prev{height:300px;border-radius:18px;padding:34px;text-align:center}
+.prev-cafezeira{background:#000}
+.prev-cafezitos{background:-webkit-linear-gradient(160deg,#061638,#0d2a63);background:linear-gradient(160deg,#061638,#0d2a63)}
+.tp-tab{display:block;width:420px;height:44px;border-radius:999px;margin:0 auto 36px;background:rgba(255,255,255,.16)}
+.prev-cafezitos .tp-tab{background:rgba(255,209,102,.28)}
+.tp-cover{display:inline-block;width:170px;height:170px;border-radius:16px;margin:0 14px;background:-webkit-linear-gradient(135deg,#FF2D78,#7C3AED);background:linear-gradient(135deg,#FF2D78,#7C3AED)}
+.prev-cafezitos .tp-cover{background:-webkit-linear-gradient(135deg,#FFD166,#c9930a);background:linear-gradient(135deg,#FFD166,#c9930a)}
+.theme-name{font-size:38px;font-weight:bold;margin-top:24px}
+.theme-desc{font-size:24px;color:#8A8A8E;margin-top:6px}
+body.theme-cafezitos{background:#061638;color:#FFF6DE}
+body.theme-cafezitos #backdrop{background:-webkit-linear-gradient(160deg,#061638,#0a2150 60%,#123);background:linear-gradient(160deg,#061638,#0a2150 60%,#061638)}
+body.theme-cafezitos #tabs{background:rgba(6,22,56,.94);border:2px solid rgba(255,209,102,.45)}
+body.theme-cafezitos .tab{color:#B9C6E8}
+body.theme-cafezitos .tab.active{color:#FFF1C8;background:rgba(255,209,102,.20)}
+body.theme-cafezitos .tab.focused,body.theme-cafezitos .key.focused,body.theme-cafezitos .srow.focused,body.theme-cafezitos .trow.focused,body.theme-cafezitos .setrow.focused,body.theme-cafezitos .mode.focused,body.theme-cafezitos .tool.focused{background:#FFD166!important;color:#061638!important}
+body.theme-cafezitos .card.focused{outline-color:#FFD166;background:rgba(255,209,102,.12)}
+body.theme-cafezitos .greet-sub,body.theme-cafezitos .card-sub,body.theme-cafezitos .setrow .s,body.theme-cafezitos .ext-author,body.theme-cafezitos .theme-desc{color:#9FB0D8}
+body.theme-cafezitos .setrow,body.theme-cafezitos .extcard,body.theme-cafezitos .themecard{background:rgba(10,33,80,.88)}
+body.theme-cafezitos .themecard.sel{outline-color:#FFD166}
+body.theme-cafezitos #search-box{background:#0a2150}
+body.theme-cafezitos #search-box .cursor{color:#FFD166}
+body.theme-cafezitos .mode.on{color:#FFD166;background:rgba(255,209,102,.16)}
+body.theme-cafezitos .toggle.on{background:#c9930a}
+body.theme-cafezitos .notice{background:rgba(255,209,102,.18)}
+body.theme-cafezitos #miniplayer{background:rgba(6,22,56,.97);border:2px solid rgba(255,209,102,.4)}
+body.theme-cafezitos .tbtn.on{color:#FFD166;outline-color:#FFD166}

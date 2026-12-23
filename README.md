@@ -4,10 +4,10 @@
 
 ### Música na sua Samsung Tizen TV, sem TV Box
 
-**Spotify · YouTube equivalente · Rádio ao vivo · Letras**
+**Spotify por QR · 320 kbps · SnapTube · Temas · Rádio · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.4.0-000000?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.5.0-000000?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
@@ -30,9 +30,12 @@ Autoria: **cafezl**.
 
 | Recurso | Como funciona |
 |---|---|
-| 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. Login pelo celular com QR. |
+| 📱 **Login Spotify só por QR** | Aponte a câmera, entre no celular e a TV puxa tudo sozinha. Nada é digitado na TV. |
+| 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. |
+| ⬇️ **SnapTube** | Baixa o equivalente da música tocando na melhor qualidade: Biblioteca → Downloads + QR para baixar no celular. |
+| 🎨 **Temas** | **Cafezeira** (preto e rosa, igual ao Revera) e **Cafezitos** (azul-marinho e dourado), em Configurações → Temas. |
 | 📲 **Seguir o Spotify** | Espelha na TV o que está tocando no celular/PC, pelo equivalente. |
-| ▶️ **YouTube equivalente** | Ao tocar uma faixa, busca a mesma música no YouTube/YouTube Music e toca o áudio, sem login e sem DRM. |
+| ▶️ **YouTube equivalente até 320 kbps** | Ao tocar uma faixa, busca a mesma música no YouTube/YouTube Music e toca a melhor fonte disponível, até 320 kbps, sem login e sem DRM. |
 | 📻 **Rádio ao vivo** | Estações do Brasil por gênero (Radio Browser), só streams HTTPS. |
 | 🎤 **Letras sincronizadas** | Linha atual destacada e rolando no player (LRCLIB). |
 | 🔀 **Shuffle / repeat / AutoMix** | Fila inteligente que continua com o mesmo artista quando acaba. |
@@ -61,40 +64,49 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.4.0.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.5.0.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.4.0.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.5.0.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote
 `Cafezeira1.Cafezeira`), sem perder favoritos e recentes.
 
-## 🎧 Conectar o Spotify
+## 🎧 Conectar o Spotify (só QR)
 
-1. Crie um app gratuito em
-   [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard).
-2. Em *Redirect URIs*, adicione:
-   `https://cafezl.github.io/cafezeira/spotify-callback.html`
-3. Na TV, em **Extensões → Conectar Spotify**, digite o **Client ID** do seu
-   app (não é senha; sem Client Secret) e aponte a câmera do celular para o QR.
+1. Na TV: **Extensões → Conectar Spotify → Conectar com QR**.
+2. Aponte a câmera do celular para o QR e entre na página oficial do Spotify.
+3. Autorize — a TV conecta sozinha e sincroniza sua biblioteca.
 
-A página de retorno do OAuth é a
-[`spotify-callback.html`](spotify-callback.html) deste repositório, publicada
-no GitHub Pages. O código de autorização só vale junto da chave PKCE guardada
-na TV.
+Como funciona por baixo: o Spotify exige um *app* registrado para liberar o
+login (é assim com todo app de terceiros; o Revera contorna usando a sessão
+do web player, que não existe numa TV Tizen antiga). O Cafezeira resolve sem
+você digitar nada na TV:
+
+- Se o dono do projeto cadastrou o **Client ID público** em
+  [`spotify-config.json`](spotify-config.json), o QR vai direto ao Spotify.
+- Se ainda não, o QR abre [`connect.html`](connect.html) no celular, onde o
+  Client ID é colado **uma vez** (fica salvo no celular) e devolvido à TV
+  junto da autorização. Depois disso, é só QR.
+
+Client ID não é senha; nenhum Client Secret é usado. Os tokens ficam só no
+armazenamento local da TV e o código de autorização só vale junto da chave
+PKCE guardada nela.
 
 ## 🗂️ Estrutura
 
 ```
 app/            código do app Tizen (config.xml, index.html, css/, js/)
-companion/      página de retorno do OAuth do Spotify
-index.html      página do projeto (GitHub Pages)
+companion/      páginas de conexão/retorno do Spotify
+index.html      vitrine do projeto (GitHub Pages)
+connect.html    página que o QR da TV abre no celular
 spotify-callback.html   retorno do OAuth publicado no Pages
+spotify-config.json     Client ID público do projeto (preencher uma vez)
 ```
 
 ## ⚠️ Limitações

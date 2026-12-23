@@ -1,9 +1,12 @@
-/* Cafezeira Tizen v0.4.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.5.0 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
-   Spotify nao libera device flow p/ apps comuns: tentamos o device flow e,
-   se recusado, OAuth PKCE com QR na TV + codigo devolvido pelo celular. */
+   Login Spotify so por QR: a TV busca o Client ID do projeto em
+   spotify-config.json (Pages); se ainda nao houver, o QR abre connect.html
+   no celular, onde o Client ID e colado uma vez e devolvido a TV junto do
+   codigo OAuth PKCE. Nada e digitado na TV. Temas Cafezeira/Cafezitos,
+   extensao SnapTube (baixar equivalente) e audio ate 320 kbps. */
 (function () {
   'use strict';
   var audio = document.getElementById('audio');
@@ -22,7 +25,7 @@
   var panelMode = 'lyrics', lyricsText = '', lyricsLines = [], sleepMin = 0, sleepTimer = null;
   var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
-  var lists = {}, pollTimer = null, editor = null, editorLower = false;
+  var lists = {}, pollTimer = null;
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
     ['#5e4a8f','#8f4a32'],['#4a558f','#8f6426'],['#3d6b8f','#8f7a26'],['#357a8f','#7a7a35'],
     ['#357a7a','#6b7a32'],['#357a6b','#5c7a3d'],['#4a7a4a','#8f5a4e']];
@@ -33,8 +36,8 @@
   function recents() { return store('cafezeira_recents') || []; }
   function keyOf(it) { return it.spotifyId || it.videoId || it.url || it.name; }
   function isFav(it) { var f = favs(), i; for (i = 0; i < f.length; i++) if (keyOf(f[i]) === keyOf(it)) return true; return false; }
-  function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false }; }
-  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 192, accent: e.accent || 'rosa' }; }
+  function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false, snaptube: e.snaptube !== false }; }
+  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 320, accent: e.accent || 'rosa', theme: e.theme || 'cafezeira' }; }
   function setPref(k, v) { var e = prefs(); e[k] = v; store('cafezeira_prefs', e); }
   function setExt(k, v) { var e = ext(); e[k] = v; store('cafezeira_ext', e); homeCache = null; }
   function seedGrad(name) {
@@ -127,7 +130,7 @@
   }
   function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
   function go(id) {
-    stopPoll(); backFn = null; editor = null;
+    stopPoll(); backFn = null;
     if (id === 'now' && tab !== 'now') fromTab = tab;
     tab = id; renderTabs(); page.scrollTop = 0; updateMini();
     if (id === 'home') renderHome();
@@ -168,6 +171,8 @@
   /* ================= Spotify ================= */
   var SP_SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-library-modify user-top-read user-read-private user-read-recently-played user-read-currently-playing user-read-playback-state user-follow-read';
   var SP_DEFAULT_REDIRECT = 'https://cafezl.github.io/cafezeira/spotify-callback.html';
+  var SP_CONFIG_URL = 'https://cafezl.github.io/cafezeira/spotify-config.json';
+  var SP_CONNECT_URL = 'https://cafezl.github.io/cafezeira/connect.html';
   function sp() { return store('cafezeira_spotify') || {}; }
   function spSave(patch) { var s = sp(), k; for (k in patch) if (patch.hasOwnProperty(k)) s[k] = patch[k]; store('cafezeira_spotify', s); return s; }
   function spConnected() { var s = sp(); return !!(s.refresh || s.access); }
@@ -241,7 +246,7 @@
       ids(c.recent, 'spotifyId'), ids(c.albums, 'albumId'), ids(c.artists, 'artistId')].join('|');
   }
   function rerenderPreservingFocus() {
-    if (editor || pollTimer) return;
+    if (pollTimer) return;
     var fa = focused ? focused.getAttribute('data-act') : null;
     var fl = focused ? focused.getAttribute('data-list') : null;
     var fi = focused ? focused.getAttribute('data-idx') : null;
@@ -502,26 +507,30 @@
     ytSearchAll(query, function (cands) { cb(pickBest(cands, item)); });
   }
   function ytStream(cand, cb) {
+    /* Ate 320 kbps quando a fonte permite: escolhe o melhor audio/mp4
+       abaixo do teto; se todos passarem do teto, pega o menor acima. */
+    function pick(list, get) {
+      var cap = prefs().quality * 1000, best = null, over = null, i, it;
+      for (i = 0; i < list.length; i++) {
+        it = get(list[i]); if (!it) continue;
+        if (it.bitrate <= cap && (!best || it.bitrate > best.bitrate)) best = it;
+        if (it.bitrate > cap && (!over || it.bitrate < over.bitrate)) over = it;
+      }
+      return best || over;
+    }
     if (cand.src === 'piped') {
       xhr(cand.base + '/streams/' + cand.videoId, function (d) {
-        var ss = (d && d.audioStreams) || [], best = null, i;
-        for (i = 0; i < ss.length; i++) {
-          if (!ss[i].url) continue;
-          var mp4 = (ss[i].mimeType || '').indexOf('audio/mp4') === 0 || ss[i].format === 'M4A';
-          var br = ss[i].bitrate || 0;
-          if (mp4 && br <= prefs().quality * 1000 && (!best || br > best.bitrate)) best = { url: ss[i].url, bitrate: br };
-        }
-        cb(best ? best.url : null);
+        cb(pick((d && d.audioStreams) || [], function (st) {
+          var mp4 = (st.mimeType || '').indexOf('audio/mp4') === 0 || st.format === 'M4A';
+          return st.url && mp4 ? { url: st.url, bitrate: st.bitrate || 0 } : null;
+        }));
       }, function () { cb(null); });
     } else {
       xhr(cand.base + '/api/v1/videos/' + cand.videoId + '?region=BR', function (d) {
-        var fs = (d && d.adaptiveFormats) || [], best = null, i;
-        for (i = 0; i < fs.length; i++) {
-          if ((fs[i].type || '').indexOf('audio/mp4') !== 0 || !fs[i].url) continue;
-          var br = parseInt(fs[i].bitrate, 10) || 0;
-          if (br <= prefs().quality * 1000 && (!best || br > best.bitrate)) best = { url: fs[i].url, bitrate: br };
-        }
-        cb(best ? best.url : null);
+        cb(pick((d && d.adaptiveFormats) || [], function (f) {
+          return f.url && (f.type || '').indexOf('audio/mp4') === 0 ?
+            { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0 } : null;
+        }));
       }, function () { cb(null); });
     }
   }
@@ -530,10 +539,10 @@
     var query = ((item.artist || item.sub || '') + ' ' + item.name + ' official audio').replace(/\s+/g, ' ');
     ytSearch(query, item, function (cand) {
       if (!cand) { cb(null); return; }
-      ytStream(cand, function (url) {
-        if (!url) { cb(null); return; }
+      ytStream(cand, function (st) {
+        if (!st) { cb(null); return; }
         if (item.spotifyId) { cache[item.spotifyId] = cand.videoId; store('cafezeira_ytcache', cache); }
-        cb({ url: url, videoId: cand.videoId, title: cand.title, source: cand.src });
+        cb({ url: st.url, bitrate: st.bitrate, videoId: cand.videoId, title: cand.title, source: cand.src });
       });
     });
   }
@@ -600,7 +609,8 @@
       h += '<div class="setrow foc" data-act="sp-setup"><div class="t">Conectar Spotify</div><div class="s">Suas playlists e curtidas aqui, login pelo celular</div></div>';
     if (!f.length && !r.length && !spConnected())
       h += '<div class="empty">Nada por aqui ainda.<br>Busque uma música ou toque uma rádio e aperte ♥ para favoritar.</div>';
-    h += shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent');
+    h += shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
+      (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
     if (e.spotify && spConnected()) {
       var c = spCache();
       h = '<div class="greet">Biblioteca</div><div class="greet-sub">Spotify sincronizado ' + lastSyncStr() +
@@ -611,7 +621,8 @@
         shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
         shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
         shelfHtml('Artistas seguidos', c.artists, 'sp-followed') +
-        shelfHtml('Favoritos nesta TV', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent');
+        shelfHtml('Favoritos nesta TV', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent') +
+        (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
       if (!c.playlists) h += '<div class="loading">Sincronizando…</div>';
     }
     page.innerHTML = h; focusFirst('.card') || focusFirst('.setrow');
@@ -753,6 +764,9 @@
       extCard('automix', 'AutoMix — fila inteligente', 'cafezl', 'v1.0',
         'Quando a fila acaba, continua com músicas do mesmo artista para não parar o som.',
         '<span>#automix</span><span>#fila</span>', e.automix, '') +
+      extCard('snaptube', 'SnapTube — baixar música', 'cafezl', 'v1.0',
+        'Baixa o equivalente da música tocando, na melhor qualidade disponível (até 320 kbps): salva em Downloads na Biblioteca e mostra QR para baixar também no celular.',
+        '<span>#download</span><span>#320kbps</span><span>#offline</span>', e.snaptube, downloads().length + ' baixadas') +
       extCard('lyrics', 'Letras sincronizadas', 'LRCLIB', 'v1.0',
         'Letra da música tocando no painel do Tocando agora.',
         '<span>#letras</span>', e.lyrics, '') +
@@ -763,28 +777,31 @@
     focusFirst('.toggle');
   }
 
-  /* ---------- Spotify: pareamento ---------- */
+  /* ---------- Spotify: login so por QR ----------
+     A TV busca o Client ID publico do projeto em spotify-config.json
+     (GitHub Pages). Se o dono ja cadastrou, o QR vai direto ao Spotify.
+     Se ainda nao, o QR abre connect.html no celular: la o Client ID e
+     colado uma vez (fica salvo no celular) e volta para a TV junto do
+     codigo OAuth, pelo canal temporario. Nada e digitado na TV e
+     nenhum segredo (Client Secret/senha) existe neste fluxo. */
   function renderSpSetup(msg) {
     stopPoll(); tab = 'ext'; renderTabs();
     backFn = function () { go('ext'); };
-    var s = sp(), redirect = s.redirectUri || SP_DEFAULT_REDIRECT;
+    var s = sp();
     var h = '<div class="greet">Spotify</div>';
     if (msg) h += '<div class="notice">' + esc(msg) + '</div>';
     if (spConnected()) {
       h += '<div class="about">Conectado' + (s.user ? ' como <b>' + esc(s.user) + '</b>' : '') +
-        '.<br>Playlists e curtidas estão na Biblioteca e no Início. Tocar busca o equivalente no YouTube, sem DRM.</div>' +
-        '<div class="setrow foc" data-act="sp-connect"><div class="t">Reconectar</div><div class="s">Novo pareamento pelo celular</div></div>' +
+        '.<br>Playlists e curtidas estão na Biblioteca e no Início, sincronizando sozinhas. Tocar busca o equivalente no YouTube, sem DRM.</div>' +
+        '<div class="setrow foc" data-act="sp-connect"><div class="t">Reconectar com QR</div><div class="s">Novo pareamento pelo celular</div></div>' +
         '<div class="setrow foc" data-act="sp-disconnect"><div class="t">Desconectar</div><div class="s">Apaga os tokens salvos nesta TV</div></div>';
     } else {
-      h += '<div class="about">Login sem digitar senha na TV: a TV mostra um <b>QR/código</b>, você autoriza no celular e ela conecta sozinha.<br><br>' +
-        'Para isso o Cafezeira usa <b>seu app gratuito do Spotify</b> (o Spotify não libera login de TV para apps comuns):<br>' +
-        '1. No celular/PC: <b>developer.spotify.com/dashboard</b> → Create app<br>' +
-        '2. Redirect URI: <b>' + esc(redirect) + '</b><br>' +
-        '3. Copie o <b>Client ID</b> e digite aqui uma vez (não é senha).</div>' +
-        '<div class="setrow foc" data-act="sp-clientid"><span class="v">' + (s.clientId ? 'salvo ✓' : 'digitar') +
-        '</span><div class="t">Client ID do seu app Spotify</div><div class="s">' + (s.clientId ? esc(s.clientId) : 'Só letras e números, uma vez só') + '</div></div>' +
-        '<div class="setrow foc" data-act="sp-redirect"><div class="t">Redirect URI</div><div class="s">' + esc(redirect) + '</div></div>' +
-        '<div class="setrow foc" data-act="sp-connect"><div class="t">Conectar pelo celular</div><div class="s">Mostra o QR/código de pareamento</div></div>';
+      h += '<div class="about">Igual ao Revera: <b>sem digitar nada na TV</b>.<br><br>' +
+        '1. Aperte <b>Conectar com QR</b> aqui embaixo<br>' +
+        '2. Aponte a câmera do celular para o QR da tela<br>' +
+        '3. Entre na sua conta Spotify <b>no celular</b> e autorize<br>' +
+        '4. A TV puxa tudo sozinha e já sincroniza sua biblioteca</div>' +
+        '<div class="setrow foc" data-act="sp-connect"><div class="t">Conectar com QR</div><div class="s">Mostra o QR para o celular</div></div>';
     }
     h += '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Voltar</div></div>';
     page.innerHTML = h; focusFirst('.setrow');
@@ -802,103 +819,118 @@
       }, function (status, d) { fail(status, d); });
   }
   function spConnect() {
-    var s = sp();
-    if (!s.clientId) { renderSpSetup('Primeiro digite o Client ID do seu app Spotify.'); return; }
-    page.innerHTML = '<div class="greet">Spotify</div><div class="loading">Pedindo código de pareamento…</div>';
+    page.innerHTML = '<div class="greet">Spotify</div><div class="loading">Preparando o QR…</div>';
     focusFirst('.tab.active');
-    /* 1) device flow oficial (so funciona se o Spotify liberar p/ o app) */
-    xhr2('POST', 'https://accounts.spotify.com/oauth2/device/authorize',
-      { 'Content-Type': 'application/x-www-form-urlencoded' },
-      form({ client_id: s.clientId, scope: SP_SCOPES }),
-      function (d) {
-        if (d && d.user_code && d.device_code) spDevicePair(d);
-        else spPkcePair();
-      },
-      function () { spPkcePair(); });
+    var known = sp().clientId || '';
+    /* Client ID publico do projeto, publicado na vitrine: quando o dono
+       cadastra uma vez, todo mundo entra so pelo QR. */
+    xhr(SP_CONFIG_URL + '?v=' + Date.now(), function (cfg) {
+      var cid = (cfg && cfg.clientId) || known;
+      if (cid) spSave({ clientId: cid });
+      spPkcePair(cid || null);
+    }, function () { spPkcePair(known || null); });
   }
   function pairScreen(title, qrUrl, big, lines) {
     tab = 'ext'; renderTabs(); backFn = function () { stopPoll(); go('ext'); };
     page.innerHTML = '<div class="greet">' + esc(title) + '</div><div class="pair">' +
       '<div class="pair-qr">' + qrImg(qrUrl, 380) + '</div>' +
       '<div class="pair-info">' + (big ? '<div class="pair-code">' + esc(big) + '</div>' : '') + lines +
-      '<div class="pair-wait">Aguardando autorização no celular…</div></div></div>' +
+      '<div class="pair-wait">Aguardando você no celular…</div></div></div>' +
       '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Cancelar</div></div>';
     focusFirst('.setrow');
   }
-  function spDevicePair(d) {
-    var uri = d.verification_uri_complete || d.verification_uri || 'https://spotify.com/pair';
-    pairScreen('Parear Spotify', uri, d.user_code,
-      '<p>1. Aponte a câmera do celular para o QR<br>ou abra <b>spotify.com/pair</b></p>' +
-      '<p>2. Digite o código acima e autorize</p>');
-    var interval = Math.max(3, d.interval || 5) * 1000, tries = 0;
-    stopPoll();
-    pollTimer = setInterval(function () {
-      if (++tries > 60) { stopPoll(); renderSpSetup('Código expirou. Tente conectar de novo.'); return; }
-      spExchange({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: d.device_code, client_id: sp().clientId },
-        function () { stopPoll(); renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); },
-        function (status, err) {
-          if (err && err.error && err.error !== 'authorization_pending' && err.error !== 'slow_down') {
-            stopPoll(); spPkcePair();
-          }
-        });
-    }, interval);
-  }
-  function spPkcePair() {
-    var s = sp(), redirect = s.redirectUri || SP_DEFAULT_REDIRECT;
+  function spPkcePair(clientId) {
+    var redirect = SP_DEFAULT_REDIRECT;
     var verifier = randStr(64);
     var topic = 'cafezeira-' + randStr(32).replace(/[^A-Za-z0-9]/g, 'x');
+    var challenge = b64url(sha256(verifier));
     spSave({ pkceVerifier: verifier, pkceTopic: topic });
-    var authUrl = 'https://accounts.spotify.com/authorize?' + form({
-      response_type: 'code', client_id: s.clientId, scope: SP_SCOPES,
-      redirect_uri: redirect, state: topic,
-      code_challenge_method: 'S256', code_challenge: b64url(sha256(verifier)) });
-    pairScreen('Parear Spotify', authUrl, '',
-      '<p>1. Aponte a câmera do celular para o QR</p>' +
-      '<p>2. Faça login no Spotify <b>no celular</b> e autorize</p>' +
-      '<p>3. A TV conecta sozinha quando voltar</p>' +
-      '<p class="dim">Sem senha na TV. O código de autorização volta por um canal temporário e só vale com a chave guardada nesta TV (PKCE).</p>');
+    var qrUrl, lines;
+    if (clientId) {
+      qrUrl = 'https://accounts.spotify.com/authorize?' + form({
+        response_type: 'code', client_id: clientId, scope: SP_SCOPES,
+        redirect_uri: redirect, state: topic + '.' + clientId,
+        code_challenge_method: 'S256', code_challenge: challenge });
+      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
+        '<p>2. Entre no Spotify <b>no celular</b> e autorize</p>' +
+        '<p>3. Pronto: a TV conecta e sincroniza sozinha</p>';
+    } else {
+      qrUrl = SP_CONNECT_URL + '#t=' + encodeURIComponent(topic) + '&c=' + encodeURIComponent(challenge);
+      lines = '<p>1. Aponte a câmera do celular para o QR</p>' +
+        '<p>2. No celular, toque em <b>Entrar com Spotify</b></p>' +
+        '<p>3. Pronto: a TV puxa tudo sozinha, sem digitar nada aqui</p>' +
+        '<p class="dim">Na primeira vez a página do celular pede uma colagem única; depois fica salvo lá.</p>';
+    }
+    pairScreen('Conectar Spotify', qrUrl, '', lines);
     var tries = 0;
     stopPoll();
     pollTimer = setInterval(function () {
-      if (++tries > 100) { stopPoll(); renderSpSetup('Tempo esgotado. Tente conectar de novo.'); return; }
+      if (++tries > 120) { stopPoll(); renderSpSetup('Tempo esgotado. Tente conectar de novo.'); return; }
       xhr2('GET', 'https://ntfy.sh/' + topic + '/json?poll=1&since=10m', null, null,
         function (d, status, text) {
-          var lines = String(text || '').split('\n'), i, code = null;
-          for (i = 0; i < lines.length; i++) {
-            if (!lines[i]) continue;
+          var ls = String(text || '').split('\n'), i, code = null, cid = null;
+          for (i = 0; i < ls.length; i++) {
+            if (!ls[i]) continue;
             try {
-              var msg = JSON.parse(lines[i]);
+              var msg = JSON.parse(ls[i]);
               if (msg.event === 'message' && msg.message) {
-                try { code = JSON.parse(msg.message).code || msg.message; } catch (e) { code = msg.message; }
+                try { var m2 = JSON.parse(msg.message); code = m2.code || msg.message; cid = m2.clientId || null; }
+                catch (e) { code = msg.message; }
               }
             } catch (e) {}
           }
           if (!code) return;
           stopPoll();
+          if (cid) spSave({ clientId: cid });
+          if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return; }
           spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
               client_id: sp().clientId, code_verifier: sp().pkceVerifier },
-            function () { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); },
-            function () { renderSpSetup('O Spotify recusou o código. Confira o Redirect URI no seu app e tente de novo.'); });
+            function () { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); },
+            function () { renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.'); });
         }, function () {});
     }, 3000);
   }
 
-  /* ---------- editor de texto (Client ID, URI, codigo manual) ---------- */
-  function renderEditor(title, value, hint, onDone) {
-    stopPoll(); editor = { title: title, value: value || '', hint: hint, onDone: onDone };
-    backFn = function () { editor = null; renderSpSetup(); };
-    drawEditor();
-  }
-  function drawEditor() {
-    var chars = (editorLower ? 'abcdefghijklmnopqrstuvwxyz' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') + '0123456789-._~:/?#@!$&()*+,;=%';
-    var h = '<div class="greet">' + esc(editor.title) + '</div><div class="greet-sub">' + esc(editor.hint) + '</div>' +
-      '<div id="search-box" class="wide-box">' + (editor.value ? esc(editor.value) : '<span class="ph">Digite…</span>') + '<span class="cursor">|</span></div><div id="kbd" class="kbd-wide">', i;
-    for (i = 0; i < chars.length; i++) h += '<div class="key foc" data-act="ekey" data-k="' + esc(chars[i]) + '">' + esc(chars[i]) + '</div>';
-    h += '<div class="key wide foc" data-act="ekey" data-k="CASE">' + (editorLower ? 'ABC' : 'abc') + '</div>' +
-      '<div class="key wide foc" data-act="ekey" data-k="DEL">Apagar</div>' +
-      '<div class="key wide foc" data-act="ekey" data-k="CLEAR">Limpar</div>' +
-      '<div class="key wide foc" data-act="ekey" data-k="OK">Salvar</div></div>';
-    page.innerHTML = h; focusFirst('.key');
+  /* ---------- SnapTube: baixar equivalente ---------- */
+  function downloads() { return store('cafezeira_downloads') || []; }
+  function downloadCurrent() {
+    if (!current) return;
+    if (!ext().snaptube) { lyricsText = 'Ative a extensão SnapTube em Extensões para baixar.'; renderNow(); return; }
+    var it = current;
+    lyricsText = 'SnapTube: buscando a melhor qualidade (até 320 kbps)…'; panelMode = 'lyrics'; renderNow();
+    function got(url, bitrate) {
+      var entry = { kind: 'track', name: it.name, sub: it.sub, artist: it.artist, img: it.img,
+        url: url, videoId: it.videoId, spotifyId: it.spotifyId, duration: it.duration,
+        bitrate: bitrate ? Math.round(bitrate / 1000) : 0 };
+      var list = downloads().filter(function (x) { return keyOf(x) !== keyOf(entry); });
+      list.unshift(entry); store('cafezeira_downloads', list.slice(0, 50));
+      /* Tenta baixar na propria TV (API de download do Tizen); se a TV
+         nao permitir, o QR abaixo baixa no celular. */
+      var tvMsg = '';
+      try {
+        if (window.tizen && tizen.download) {
+          var req = new tizen.DownloadRequest(url, 'downloads', it.name.replace(/[^A-Za-z0-9 ]/g, '') + '.m4a');
+          tizen.download.start(req, { oncompleted: function () {}, onfailed: function () {} });
+          tvMsg = 'Download iniciado nesta TV (pasta downloads). ';
+        }
+      } catch (e) {}
+      backFn = function () { go('now'); };
+      page.innerHTML = '<div class="greet">SnapTube</div><div class="pair">' +
+        '<div class="pair-qr">' + qrImg(url, 380) + '</div>' +
+        '<div class="pair-info"><p><b>' + esc(it.name) + '</b></p>' +
+        '<p>' + tvMsg + 'Salvo em <b>Biblioteca → Downloads</b>' +
+        (entry.bitrate ? ' · ' + entry.bitrate + ' kbps' : '') + '.</p>' +
+        '<p>Aponte a câmera para baixar também no celular.</p>' +
+        '<p class="dim">O link da fonte expira em algumas horas; se parar de tocar, baixe de novo.</p></div></div>' +
+        '<div class="setrow foc" data-act="tab" data-id="now"><div class="t">Voltar</div></div>';
+      focusFirst('.setrow');
+    }
+    if (it.url && it.kind !== 'radio') { got(it.url, (it.bitrate || 0) * 1000); return; }
+    resolveTrack(it, function (res) {
+      if (current !== it) return;
+      if (!res) { lyricsText = 'SnapTube: não achei fonte baixável agora. Tente de novo.'; renderNow(); return; }
+      it.videoId = res.videoId; got(res.url, res.bitrate);
+    });
   }
 
   /* ---------- tocando agora ---------- */
@@ -923,6 +955,7 @@
       '<div id="np-right"><div id="np-tools">' +
       '<div class="tool foc' + (panelMode === 'lyrics' ? ' on' : '') + '" data-act="panel" data-id="lyrics">Letras</div>' +
       '<div class="tool foc' + (panelMode === 'queue' ? ' on' : '') + '" data-act="panel" data-id="queue">Fila</div>' +
+      '<div class="tool foc" data-act="download">⬇ Baixar</div>' +
       '<div class="tool foc" data-act="sleep">Sono' + (sleepMin ? ' ' + sleepMin : '') + '</div>' +
       '<div class="tool foc" data-act="blackout">Tela preta</div></div>' +
       '<div id="np-panel">' + panelHtml() + '</div></div></div>';
@@ -977,8 +1010,8 @@
     page.innerHTML = '<div class="greet">Configurações</div>' +
       '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
-      '<div class="setrow foc" data-act="quality"><span class="v">' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Teto de bitrate do equivalente YouTube</div></div>' +
-      '<div class="setrow foc" data-act="accent"><span class="v">' + pr.accent + '</span><div class="t">Cor do Cafezeira</div><div class="s">Rosa, roxo, verde ou azul</div></div>' +
+      '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
+      '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
       '<div class="setrow"><span class="v">' + stats().plays + '</span><div class="t">Músicas tocadas nesta TV</div><div class="s">Contagem local, só sua</div></div>' +
       '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
       '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela e continua tocando. Qualquer tecla acorda</div></div>' +
@@ -989,11 +1022,13 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.4.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v0.5.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
-      'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.</div>' +
+      'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.<br><br>' +
+      'Novidades: login Spotify só por QR, temas Cafezeira e Cafezitos, extensão SnapTube para baixar ' +
+      'o equivalente e áudio até 320 kbps quando a fonte permite.</div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');
   }
@@ -1027,13 +1062,14 @@
           if (tab === 'now') renderNow(); updateMini(); return;
         }
         it.videoId = res.videoId;
+        if (res.bitrate) it.bitrate = Math.round(res.bitrate / 1000);
         audio.src = res.url; audio.play(); playing = true;
         if (tab === 'now') renderNow(); updateMini();
       });
     };
-    if (it.ytCand) ytStream(it.ytCand, function (url) {
+    if (it.ytCand) ytStream(it.ytCand, function (st) {
       if (current !== it) return;
-      if (url) { resolving = false; audio.src = url; audio.play(); playing = true; if (tab === 'now') renderNow(); updateMini(); }
+      if (st) { resolving = false; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); audio.src = st.url; audio.play(); playing = true; if (tab === 'now') renderNow(); updateMini(); }
       else startResolve();
     }); else startResolve();
   }
@@ -1108,13 +1144,12 @@
       setPref('syncMin', opts[(oi + 1) % opts.length]); scheduleSync(); renderSettings();
     }
     else if (a === 'quality') {
-      var qo = [96, 128, 192, 256], qi = qo.indexOf(prefs().quality);
+      var qo = [128, 192, 256, 320], qi = qo.indexOf(prefs().quality);
       setPref('quality', qo[(qi + 1) % qo.length]); renderSettings();
     }
-    else if (a === 'accent') {
-      var ao = ['rosa', 'roxo', 'verde', 'azul'], ai = ao.indexOf(prefs().accent);
-      setPref('accent', ao[(ai + 1) % ao.length]); applyAccent(); renderSettings();
-    }
+    else if (a === 'themes') renderThemes();
+    else if (a === 'theme-set') { setPref('theme', id); applyTheme(); renderThemes(); }
+    else if (a === 'download') downloadCurrent();
     else if (a === 'playq') { var q = +el.getAttribute('data-idx'); if (queue[q]) playItem(queue[q], queue, q); }
     else if (a === 'toggle' || a === 'mini-toggle') toggle();
     else if (a === 'prev') step(-1);
@@ -1137,22 +1172,6 @@
     else if (a === 'sp-setup') renderSpSetup();
     else if (a === 'sp-connect') spConnect();
     else if (a === 'sp-disconnect') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSpSetup('Desconectado.'); }
-    else if (a === 'sp-clientid') renderEditor('Client ID', sp().clientId || '', 'Do seu app em developer.spotify.com/dashboard', function (v) {
-      spSave({ clientId: v.replace(/\s/g, '') }); renderSpSetup('Client ID salvo. Agora conecte pelo celular.');
-    });
-    else if (a === 'sp-redirect') renderEditor('Redirect URI', sp().redirectUri || SP_DEFAULT_REDIRECT, 'Precisa ser igual ao cadastrado no seu app Spotify', function (v) {
-      spSave({ redirectUri: v.replace(/\s/g, '') }); renderSpSetup('Redirect URI salvo.');
-    });
-    else if (a === 'ekey' && editor) {
-      var ek = el.getAttribute('data-k');
-      if (ek === 'DEL') editor.value = editor.value.slice(0, -1);
-      else if (ek === 'CLEAR') editor.value = '';
-      else if (ek === 'CASE') { editorLower = !editorLower; drawEditor(); return; }
-      else if (ek === 'OK') { var cb = editor.onDone, val = editor.value; editor = null; cb(val); return; }
-      else if (editor.value.length < 300) editor.value += ek;
-      var box = document.getElementById('search-box');
-      if (box) box.innerHTML = (editor.value ? esc(editor.value) : '<span class="ph">Digite…</span>') + '<span class="cursor">|</span>';
-    }
     else if (a === 'key') {
       var k = el.getAttribute('data-k');
       if (k === 'DEL') searchText = searchText.slice(0, -1);
@@ -1203,15 +1222,31 @@
     if (tab === 'now') renderNow();
     updateMini();
   });
-  function applyAccent() {
+  function applyTheme() {
+    var theme = prefs().theme;
+    document.body.className = theme === 'cafezitos' ? 'theme-cafezitos' : '';
     var colors = { rosa: '#FF2D78', roxo: '#7C3AED', verde: '#1DB954', azul: '#2D9CDB' };
-    var c = colors[prefs().accent] || colors.rosa;
+    var c = theme === 'cafezitos' ? '#FFD166' : (colors[prefs().accent] || colors.rosa);
     var st = document.getElementById('accent-style');
     if (!st) { st = document.createElement('style'); st.id = 'accent-style'; document.head.appendChild(st); }
     st.textContent = '.tbtn.main,#mini-btn,#np-seek-fill{background:' + c + '!important}' +
       '#np-artist,.tool.on,.mode.on,.pair-code,.setrow .v,.about b{color:' + c + '!important}';
   }
-  applyAccent();
+  function renderThemes() {
+    tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
+    var cur = prefs().theme;
+    function card(id, name, desc, cls) {
+      return '<div class="themecard foc' + (cur === id ? ' sel' : '') + '" data-act="theme-set" data-id="' + id + '">' +
+        '<div class="theme-prev ' + cls + '"><span class="tp-tab"></span><span class="tp-cover"></span><span class="tp-cover"></span><span class="tp-cover"></span></div>' +
+        '<div class="theme-name">' + name + (cur === id ? ' ✓' : '') + '</div><div class="theme-desc">' + desc + '</div></div>';
+    }
+    page.innerHTML = '<div class="greet">Temas</div><div class="greet-sub">Escolha o visual do Cafezeira</div><div class="themegrid">' +
+      card('cafezeira', 'Cafezeira', 'Preto e rosa #FF2D78, igual ao Revera', 'prev-cafezeira') +
+      card('cafezitos', 'Cafezitos', 'Azul-marinho e dourado, da vitrine Cafezitos', 'prev-cafezitos') +
+      '</div><div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
+    focusFirst('.themecard.sel') || focusFirst('.themecard');
+  }
+  applyTheme();
   go('home');
   if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();
