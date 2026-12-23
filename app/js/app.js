@@ -1,4 +1,8 @@
-/* Cafezeira Tizen v0.10.0
+/* Cafezeira Tizen v0.11.0
+   v0.11.0: login dentro do app da TV direto por QR (cartao Conectar
+   Spotify abre o QR na hora, sem tela intermediaria); extensao Melzo
+   equivalente (Spotify + YouTube, alta qualidade ate 320 kbps e
+   downloads) reunindo biblioteca, equivalente e baixar.
    v0.10.0: Spotify so p/ puxar playlists, sem Premium: playlist publica
    entra por QR no celular (cola os links) ou link na TV; titulo/capa via
    oEmbed oficial e faixas via JSON publico da pagina embed (ate ~100),
@@ -52,7 +56,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.10.0';
+  var APP_VERSION = '0.11.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -934,7 +938,7 @@
   }
   function connectCardsHtml() {
     return '<div class="shelf"><div class="shelf-title">Conectar para ouvir</div><div class="row">' +
-      '<div class="connectcard foc spotify" data-act="welcome-spotify"><div class="cc-ico">🟢</div><div class="cc-t">Conectar Spotify</div><div class="cc-s">QR no celular · suas playlists e curtidas aqui</div></div>' +
+      '<div class="connectcard foc spotify" data-act="welcome-spotify"><div class="cc-ico">🟢</div><div class="cc-t">Entrar no Spotify</div><div class="cc-s">Login aqui na TV por QR · aponte o celular e pronto</div></div>' +
       '<div class="connectcard foc youtube" data-act="welcome-youtube"><div class="cc-ico">▶️</div><div class="cc-t">Usar YouTube</div><div class="cc-s">Sem login · sem anúncio · até 320 kbps</div></div>' +
       '<div class="connectcard foc" data-act="tab" data-id="settings"><div class="cc-ico">⚙️</div><div class="cc-t">Configurações</div><div class="cc-s">Fácil de mexer no controle</div></div>' +
       '</div></div>';
@@ -1244,9 +1248,9 @@
   function extCatalog() {
     var e = ext(), s = sp();
     return [
-      { id: 'spotify', name: 'Cafezeira Spotify Pro', author: 'cafezl', version: 'v2.0', on: e.spotify,
-        desc: 'Extensão própria do Cafezeira: playlists, curtidas, mais ouvidas, recentes, álbuns e artistas do seu Spotify na TV, sincronizando sozinha. Login pelo celular com QR/link, sem digitar senha aqui, desconectar apaga tudo. Aviso: sem Premium do dono do app a API bloqueia (403) e vale o modo sem API — YouTube, rádio e cache. Toca pelo equivalente no YouTube em até 320 kbps, sem DRM.',
-        tags: '<span>#cafezeira</span><span>#spotify</span><span>#sync</span><span>#320kbps</span>',
+      { id: 'spotify', name: 'Melzo — Spotify + YouTube', author: 'cafezl', version: 'v3.0', on: e.spotify,
+        desc: 'Equivalente ao Melzo, próprio do Cafezeira: login dentro do app da TV por QR (aponte o celular, sem digitar senha aqui), playlists, curtidas, mais ouvidas, recentes, álbuns e artistas do Spotify sincronizando sozinhos, músicas do YouTube sem login, alta qualidade até 320 kbps quando a fonte permite, sem anúncio e downloads pelo botão Baixar. Aviso honesto: sem Premium do dono do app a API bloqueia (403) e vale o modo sem API — playlists públicas, YouTube, rádio e cache. Toca pelo equivalente, sem DRM.',
+        tags: '<span>#melzo</span><span>#spotify</span><span>#youtube</span><span>#320kbps</span><span>#download</span>',
         extra: spBlocked() ? 'bloqueado sem Premium · modo sem API' : spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado' },
       { id: 'yt', name: 'YouTube Music equivalente', author: 'cafezl', version: 'v1.0', on: e.yt,
         desc: 'Toca o áudio equivalente do YouTube/YT Music via instâncias públicas Piped/Invidious, sem login e sem DRM. Se uma instância cair, tenta a próxima.',
@@ -1633,7 +1637,7 @@
         '<p>3. Pronto: a TV puxa tudo sozinha, sem digitar nada aqui</p>' +
         '<p class="dim">Na primeira vez a página do celular pede uma colagem única; depois fica salvo lá.</p>';
     }
-    pairScreen('Conectar Spotify', qrUrl, '', lines);
+    pairScreen('Entrar no Spotify', qrUrl, '', lines);
     /* Codigo so vale com a chave PKCE guardada nesta TV. */
     function gotPayload(payload) {
       if (!payload) return false;
@@ -1695,9 +1699,9 @@
   }
   function downloadCurrent() {
     if (!current) return;
-    if (!ext().snaptube) { lyricsText = 'Ative a extensão SnapTube em Extensões para baixar.'; renderNow(); return; }
+    if (!ext().snaptube && !ext().spotify) { lyricsText = 'Ative a extensão Melzo ou SnapTube em Extensões para baixar.'; renderNow(); return; }
     var it = current;
-    lyricsText = 'SnapTube: buscando a melhor qualidade (até 320 kbps)…'; panelMode = 'lyrics'; renderNow();
+    lyricsText = 'Melzo/SnapTube: buscando a melhor qualidade (até 320 kbps)…'; panelMode = 'lyrics'; renderNow();
     function got(url, bitrate) {
       var entry = { kind: 'track', name: it.name, sub: it.sub, artist: it.artist, img: it.img,
         url: url, videoId: it.videoId, spotifyId: it.spotifyId, duration: it.duration,
@@ -1715,7 +1719,7 @@
         }
       } catch (e) {}
       backFn = function () { go('now'); };
-      page.innerHTML = '<div class="greet">SnapTube</div><div class="pair">' +
+      page.innerHTML = '<div class="greet">Download · Melzo</div><div class="pair">' +
         '<div class="pair-qr">' + qrImg(url, 380) + '</div>' +
         '<div class="pair-info"><p><b>' + esc(it.name) + '</b></p>' +
         '<p>' + tvMsg + 'Salvo em <b>Biblioteca → Downloads</b>' +
@@ -1973,7 +1977,7 @@
   /* ---------- acoes ---------- */
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
-    if (a === 'welcome-spotify') { setPref('source', 'spotify'); setPref('onboarded', true); renderSpSetup(); }
+    if (a === 'welcome-spotify') { setPref('source', 'spotify'); setPref('onboarded', true); spConnect(); }
     else if (a === 'welcome-youtube') { setPref('source', 'youtube'); setPref('onboarded', true); searchMode = 'music'; go('home'); }
     else if (a === 'welcome-skip') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); go('home'); }
     else if (a === 'source-choose') renderWelcome();

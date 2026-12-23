@@ -1,10 +1,10 @@
 {
-  "version": "0.10.0",
+  "version": "0.11.0",
   "released": "2026-12-23",
-  "notes": "Spotify so p/ puxar playlists, sem Premium: playlist publica por QR no celular (cola os links) ou link na TV; titulo/capa via oEmbed oficial e faixas via JSON publico da pagina embed (ate ~100), tocando pelo equivalente no YouTube sem anuncio. Playlist ja salva abre pelo embed mesmo com a API bloqueada. Privada/curtidas seguem exigindo Premium do dono do app (ser dono nao da Premium gratis).",
+  "notes": "Login dentro do app da TV direto por QR: cartao Entrar no Spotify abre o QR na hora. Extensao Melzo equivalente (Spotify + YouTube): biblioteca sincronizada, musicas do YouTube sem login, alta qualidade ate 320 kbps quando a fonte permite, sem anuncio e downloads pelo botao Baixar. Honesto: sem Premium do dono a API bloqueia e vale playlists publicas/YouTube/cache; 320 e teto da fonte.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "3c3b96c74706cab7809fccacb6848e8a577849f2ad37a4e67014b6718f843d1d",
+  "codeSha256": "153a2c9ea96af91bd09af4d32430cacade85bda84d56a2c563995c046b3611d2",
   "cssSha256": "f088d5ff3348b62b432bbde83d4ee11896a832fefd31af12fcc4139a413247c0",
   "requiresWgt": false,
   "wgtUrl": null,
