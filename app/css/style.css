@@ -382,3 +382,41 @@ body.theme-cafezitos .welcome-hero{border-color:rgba(255,209,102,.55)}
 .chart-row.focused small{color:#444}
 .chart-num{float:left;width:52px;font-size:34px;font-weight:bold;line-height:72px;text-align:center;color:#FFD166}
 .chart-row .tmain{width:470px}
+
+/* v0.14.0 feito pra TV/controle, nao PC: alvos grandes, foco obvio */
+.tab{padding:16px 30px;font-size:27px}
+.card{width:262px;padding:10px;border-radius:20px}
+.cover,.cover img{width:242px;height:242px}
+.card-name{font-size:26px}
+.card-sub{font-size:22px}
+.shelf-title{font-size:38px}
+.side-lib{width:440px;padding:30px 24px}
+.side-title{font-size:36px}
+.side-plus{width:64px;height:64px;line-height:58px;font-size:42px}
+.side-chip{padding:14px 24px;font-size:24px}
+.side-row{padding:14px 12px;min-height:96px}
+.side-img{width:76px;height:76px}
+.side-ph,.side-liked{line-height:76px}
+.side-main{width:288px}
+.side-name{font-size:27px}
+.side-main small{font-size:22px}
+.side-connect{padding:24px 10px;font-size:29px}
+.main-col{margin-left:512px}
+.main-col .connectcard{width:410px;min-height:350px;padding:34px}
+.cc-btn{padding:18px 40px;font-size:29px}
+.chart-row{width:640px;padding:16px;min-height:104px}
+.chart-num{font-size:40px}
+.trow{padding:18px 24px;min-height:108px}
+.tname{font-size:31px}
+.setrow{padding:32px 38px}
+.setrow .t{font-size:32px}
+.setrow .s{font-size:25px}
+.tool{padding:18px 30px;font-size:26px}
+.tbtn{width:104px;height:104px;line-height:104px;font-size:40px}
+.tbtn.main{width:132px;height:132px;line-height:132px;font-size:52px}
+.tbtn.seekbtn{width:112px;height:112px;padding-top:24px}
+.key{width:88px;height:76px;line-height:76px;font-size:32px}
+.key.wide{width:188px}
+.mode{padding:16px 34px;font-size:27px}
+.foc.focused{outline:7px solid #FFFFFF!important;box-shadow:0 0 0 5px #1DB954,0 18px 50px rgba(0,0,0,.7)!important}
+#page{padding-bottom:170px}

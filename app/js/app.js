@@ -1,4 +1,6 @@
-/* Cafezeira Tizen v0.13.0
+/* Cafezeira Tizen v0.14.0
+   v0.14.0: interface pensada pra TV/controle, nao PC: alvos
+   grandes, foco branco bem visivel e navegacao pelas setas.
    v0.13.0: interface igual Spotify: Sua Biblioteca a esquerda com
    playlists, coluna principal com Musicas em alta, Artistas
    populares e Paradas (Top Brasil numerado), dados do YouTube sem
@@ -65,7 +67,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.13.0';
+  var APP_VERSION = '0.14.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
