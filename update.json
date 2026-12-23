@@ -1,10 +1,10 @@
 {
-  "version": "0.21.0",
+  "version": "0.21.1",
   "released": "2026-12-23",
   "notes": "Foco centralizado no meio da tela ao subir/descer. Inicio: Musicas em alta e Artistas populares em cima, Navegar por genero embaixo, sem Comece por aqui. Setup inicial tipo JOTV (conectar, visual/som, extensoes) antes de abrir, uma vez. Aviso de atualizacao ja com foco no botao Atualizar. Som vazio corrigido: AAC/m4a sempre (Opus 192k saia mudo na TV 2017) e troca de fonte sozinho se nao avancar.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "53bb2e79521374b41a36c13b0df626d17d2fbb443fbea7e2a269869f654d948b",
+  "codeSha256": "13babe7c5867bfb56fda35fcd2e7241189fb8adf140b4e46d833f97d01390e47",
   "cssSha256": "e8bb553da91a90253c10f0d46259c96e6af1649d07c06a8b83ee03599b2266af",
   "requiresWgt": false,
   "wgtUrl": null,

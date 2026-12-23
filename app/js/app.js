@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.21.0
+/* Cafezeira Tizen v0.21.1
    v0.21.0: foco CENTRALIZADO na tela ao subir/descer (item focado
    fica no meio, nao some na borda); Inicio: Musicas em alta e
    Artistas populares em cima, Navegar por genero embaixo, sem
@@ -119,7 +119,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.21.0';
+  var APP_VERSION = '0.21.1';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -2626,6 +2626,7 @@
   function renderSettings() {
     var pr = prefs(), e = ext(), s = sp();
     page.innerHTML = '<div class="greet">Configurações</div><div class="greet-sub">Fácil de mexer no controle · sem anúncio · até 320 kbps</div>' +
+      '<div class="setrow foc" data-act="setup-open"><span class="v">3 passos</span><div class="t">Configurar de novo (setup)</div><div class="s">Igual ao JOTV: conectar, visual/som e extensões, antes de abrir</div></div>' +
       '<div class="setrow foc" data-act="source-choose"><span class="v">' + (pr.source === 'youtube' ? 'YouTube ★' : spConnected() ? 'Spotify' : 'Escolher') + '</span><div class="t">Fonte de música</div><div class="s">Recomendado: YouTube, sem login e sem Premium. Spotify pelo QR fica bloqueado sem Premium do dono</div></div>' +
       '<div class="setrow foc" data-act="quality"><span class="v">Máxima ★</span><div class="t">Qualidade do áudio</div><div class="s">Sempre a melhor fonte que existir. 320 kbps só quando a fonte entrega; YouTube costuma entregar 128–160 (139 é da fonte, não teto do app)</div></div>' +
       '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'natal' ? '🎄 Natal' : pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Natal, Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
@@ -2833,6 +2834,7 @@
     else if (a === 'setup-ext') { setExt(id, !ext()[id]); renderSetup(3); }
     else if (a === 'setup-finish') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); logEvent('app', 'Setup concluído · abrindo o Cafezeira'); go('home'); }
     else if (a === 'source-choose') renderWelcome();
+    else if (a === 'setup-open') renderSetup(1);
     else if (a === 'tab') go(id);
     else if (a === 'hero-open') {
       var hf = (lists['hero'] || [])[0];
@@ -3110,7 +3112,8 @@
     } catch (e) {}
   }
   window.addEventListener('appcontrol', handlePreviewCard);
-  if (spConnected() || prefs().onboarded) go('home'); else renderWelcome();
+  if (!store('cafezeira_setup_v21')) { store('cafezeira_setup_v21', true); renderSetup(1); }
+  else if (spConnected() || prefs().onboarded) go('home'); else renderWelcome();
   handlePreviewCard();
   if (spConnected() && spBlocked()) syncBadge('Spotify sem Premium · playlists públicas pelo embed');
   else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
