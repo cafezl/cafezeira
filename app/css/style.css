@@ -719,3 +719,52 @@ body.theme-cafezitos #updatebanner .ub-card{border-color:#FFD166;background:#061
 #updatebanner .ub-btn.focused,#updatebanner .ub-x.focused{transform:none!important;
  outline:7px solid #FFFFFF!important;
  box-shadow:0 0 0 5px #FF2D78,0 18px 60px rgba(0,0,0,.7)!important;z-index:5;position:relative}
+
+/* v0.23.0 perfil do artista (Tocando agora: OK na capa/nome) */
+#np-cover.focused,#np-title.focused,#np-artist.focused{
+ transform:none!important;outline:5px solid #FFFFFF!important;
+ box-shadow:0 0 0 4px #1DB954,0 10px 30px rgba(0,0,0,.55)!important;
+ z-index:5;position:relative;border-radius:16px}
+#np-title.focused,#np-artist.focused{background:rgba(255,255,255,.10);padding:2px 14px}
+#np-artist-hint{font-size:19px;color:#9FB0A5;margin-top:8px}
+.artist-head{overflow:hidden;margin:18px 56px 8px;background:#000}
+.artist-photo{float:left;width:230px;height:230px;border-radius:50%;
+ position:relative;overflow:hidden;background:#000}
+.artist-photo img{width:230px;height:230px;object-fit:contain;background:#000}
+.artist-photo .note{position:absolute;top:62px;left:0;width:230px;
+ text-align:center;font-size:96px;color:rgba(255,255,255,.85)}
+.artist-meta{float:left;margin-left:42px;width:1420px;padding-top:8px}
+.artist-kicker{font-size:22px;font-weight:800;letter-spacing:4px;color:#1DB954}
+.artist-name{font-size:72px;font-weight:900;line-height:1.05;margin-top:10px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist-sub{font-size:26px;color:#A9A9B3;margin-top:14px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist-actions{margin-top:28px}
+.artist-actions .tool{margin:0 14px 0 0;padding:16px 34px;font-size:26px;font-weight:700}
+.artist-actions .artist-play{background:#1DB954;color:#fff}
+.artist-tlist{margin:4px 56px 18px}
+
+/* v0.23.0 amarelo com letra PRETA (foco e botoes amarelos) */
+body.theme-natal .tab.focused,body.theme-natal .key.focused,body.theme-natal .srow.focused,
+body.theme-natal .trow.focused,body.theme-natal .setrow.focused,body.theme-natal .mode.focused,
+body.theme-natal .tool.focused,body.theme-natal .seg.focused,body.theme-natal .side-row.focused,
+body.theme-natal .side-chip.focused,body.theme-natal .side-connect.focused,
+body.theme-natal .chart-row.focused,body.theme-natal .ext-action.focused,
+body.theme-cafezitos .tab.focused,body.theme-cafezitos .key.focused,body.theme-cafezitos .srow.focused,
+body.theme-cafezitos .trow.focused,body.theme-cafezitos .setrow.focused,body.theme-cafezitos .mode.focused,
+body.theme-cafezitos .tool.focused,body.theme-cafezitos .seg.focused,body.theme-cafezitos .side-row.focused,
+body.theme-cafezitos .side-chip.focused,body.theme-cafezitos .side-connect.focused,
+body.theme-cafezitos .chart-row.focused,body.theme-cafezitos .ext-action.focused{
+ background:#FFD166!important;color:#000!important}
+body.theme-natal .setrow.focused .t,body.theme-natal .setrow.focused .s,body.theme-natal .setrow.focused .v,
+body.theme-natal .trow.focused .tname,body.theme-natal .trow.focused small,body.theme-natal .trow.focused .tnum,
+body.theme-natal .trow.focused .tdur,body.theme-natal .srow.focused small,
+body.theme-natal .side-row.focused .side-name,body.theme-natal .side-row.focused small,
+body.theme-cafezitos .setrow.focused .t,body.theme-cafezitos .setrow.focused .s,body.theme-cafezitos .setrow.focused .v,
+body.theme-cafezitos .trow.focused .tname,body.theme-cafezitos .trow.focused small,body.theme-cafezitos .trow.focused .tnum,
+body.theme-cafezitos .trow.focused .tdur,body.theme-cafezitos .srow.focused small,
+body.theme-cafezitos .side-row.focused .side-name,body.theme-cafezitos .side-row.focused small{
+ color:#000!important}
+body.theme-natal .tbtn.main,body.theme-natal #mini-btn,
+body.theme-cafezitos .tbtn.main,body.theme-cafezitos #mini-btn{color:#000!important}
+body.theme-natal .seg.on,body.theme-cafezitos .seg.on{background:#FFD166;color:#000!important}

@@ -1,11 +1,11 @@
 {
-  "version": "0.22.0",
+  "version": "0.23.0",
   "released": "2026-12-23",
-  "notes": "IMPORTANTE: aviso de atualizacao agora e um POPUP GIGANTE no meio da tela, impossivel nao ver, com o botao Atualizar ja focado - e so apertar OK. Atualize pra nao perder as correcoes e novidades; nao apaga playlists, configuracoes nem login.",
+  "notes": "Perfil do artista: no Tocando agora, OK na capa ou no nome (ou Ver artista) abre foto, musicas e albuns. Configuracoes: Verificar atualizacao primeiro, qualidade do audio gira de verdade (Maxima/320/256/192/160/128), Canvas ligado por padrao, foco nao joga pra cima, amarelo com letra preta. Playlists do YouTube salvas e populares atualizam sozinhas ao abrir (sem login Google nesta TV).",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "ed5324d42315bf87974838109f236495aea68d6d1e6d92fe1f57202eee961b45",
-  "cssSha256": "063f6c5503c3bed2c433f4d898db1a589207f04a35d5a386959c5f71a3cfc47a",
+  "codeSha256": "2a7d1cf80e1b58f7f693fc13151c267737b4b28bca0f15101b2429e6683a78bd",
+  "cssSha256": "857016bf11bbd3292197a9a7c2520fbae021881632fcd4e60840c68bc27e3d12",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

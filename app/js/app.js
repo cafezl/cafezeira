@@ -1,4 +1,17 @@
-/* Cafezeira Tizen v0.22.0
+/* Cafezeira Tizen v0.23.0
+   v0.23.0: perfil do artista a partir do Tocando agora: OK na capa,
+   no nome da musica/artista ou em 'Ver artista' abre a pagina do
+   artista com foto, musicas (mais ouvidas) e albuns/singles; tocar
+   tudo e seguir artista. Spotify pela API quando liberada (acha o
+   artista pelo nome se a faixa veio do YouTube); sem Premium/API,
+   perfil pelo YouTube (musicas + albuns/coletaneas), sem parar a
+   musica que esta tocando. Voltar retorna ao Tocando agora.
+   Configuracoes: Verificar atualizacao e o PRIMEIRO item; qualidade
+   do audio gira de verdade (Maxima/320/256/192/160/128, teto vale na
+   escolha da fonte AAC); Canvas LIGADO por padrao (Sempre); foco nao
+   joga pra cima ao mexer nas opcoes (fica onde estava); amarelo com
+   letra preta. YouTube: playlists salvas + populares atualizam
+   sozinhas ao abrir (sem login Google nesta TV - ver Configuracoes).
    v0.22.0: aviso de atualizacao vira POPUP GIGANTE no MEIO da tela
    (fundo escurecido, 'IMPORTANTE! Atualize pra nao perder...',
    botao Atualizar enorme ja focado - OK direto; Depois/Voltar
@@ -123,7 +136,8 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.22.0';
+  var artistProfile = null;
+  var APP_VERSION = '0.23.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -171,9 +185,10 @@
   function keyOf(it) { return it.spotifyId || it.videoId || it.url || it.name; }
   function isFav(it) { var f = favs(), i; for (i = 0; i < f.length; i++) if (keyOf(f[i]) === keyOf(it)) return true; return false; }
   function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false, snaptube: e.snaptube !== false }; }
-  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: 320, accent: e.accent || 'rosa', theme: e.theme || 'natal', eco: !!e.eco, source: e.source || '', onboarded: !!e.onboarded, xmas: !!e.xmas, canvas: e.canvas || 'sometimes', volume: e.volume == null ? 1 : e.volume, lyricBig: !!e.lyricBig }; }
+  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: [320,256,192,160,128].indexOf(e.quality) >= 0 ? e.quality : 320, accent: e.accent || 'rosa', theme: e.theme || 'natal', eco: !!e.eco, source: e.source || '', onboarded: !!e.onboarded, xmas: !!e.xmas, canvas: e.canvas || 'always', volume: e.volume == null ? 1 : e.volume, lyricBig: !!e.lyricBig }; }
   function setPref(k, v) { var e = prefs(); e[k] = v; store('cafezeira_prefs', e); }
   function setExt(k, v) { var e = ext(); e[k] = v; store('cafezeira_ext', e); homeCache = null; }
+  function qualityLabel(q) { return q >= 320 ? 'Máxima ★ até 320 kbps' : 'Até ' + q + ' kbps'; }
   function seedGrad(name) {
     var h = 0, i; name = name || '?';
     for (i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0x7fffffff;
@@ -222,11 +237,11 @@
      direcao, nas bordas o foco fica (sem wrap e sem sumir) e a rolagem
      sempre mostra o item focado inteiro. Re-render assincrono nao joga
      o foco de volta pro topo: a posicao e lembrada e restaurada. */
-  var focused = null, lastFocusDesc = null;
+  var focused = null, lastFocusDesc = null, lastFocusRect = null;
   function descOf(el) {
     return el ? { act: el.getAttribute('data-act'), list: el.getAttribute('data-list'),
       idx: el.getAttribute('data-idx'), id: el.getAttribute('data-id'),
-      k: el.getAttribute('data-k') } : null;
+      k: el.getAttribute('data-k'), elId: el.id || '' } : null;
   }
   function inPage(el) { var n = el; while (n) { if (n === page) return true; n = n.parentNode; } return false; }
   function updatePopupOpen() {
@@ -275,6 +290,7 @@
     focused = el;
     if (el.className.indexOf('focused') < 0) el.className += ' focused';
     lastFocusDesc = descOf(el);
+    try { var fr = el.getBoundingClientRect(); lastFocusRect = { x: fr.left + fr.width / 2, y: fr.top + fr.height / 2 }; } catch (e) {}
     ensureVisible(el, center);
   }
   function restoreFocus() {
@@ -288,6 +304,7 @@
         if (d.idx && el.getAttribute('data-idx') !== d.idx) continue;
         if (d.id && el.getAttribute('data-id') !== d.id) continue;
         if (d.k && el.getAttribute('data-k') !== d.k) continue;
+        if (d.elId && el.id !== d.elId) continue;
         setFocus(el); return true;
       }
     }
@@ -304,6 +321,19 @@
     var list = focList(); if (!list.length) return;
     if (!focused || list.indexOf(focused) < 0) {
       if (restoreFocus()) return;
+      /* Foco perdido (re-render): volta p/ item mais perto de onde
+         estava, NUNCA joga pra cima/top da tela. */
+      if (lastFocusRect) {
+        var near = null, nearScore = 1e18, ni, nb, ndx, ndy, nscore;
+        for (ni = 0; ni < list.length; ni++) {
+          nb = list[ni].getBoundingClientRect();
+          ndx = nb.left + nb.width / 2 - lastFocusRect.x;
+          ndy = nb.top + nb.height / 2 - lastFocusRect.y;
+          nscore = ndx * ndx + ndy * ndy;
+          if (nscore < nearScore) { nearScore = nscore; near = list[ni]; }
+        }
+        if (near) { setFocus(near); return; }
+      }
       var first = document.querySelector('#page .card, #page .connectcard, #page .setrow, #page .trow, #page .key, .tab.active');
       setFocus(first || list[0]); return;
     }
@@ -354,6 +384,20 @@
     else ensureVisible(focused, true); /* borda: fica onde esta, sempre visivel */
   }
   function focusFirst(sel) { var el = document.querySelector(sel); if (!el) return false; setFocus(el); return true; }
+  /* Re-render mantendo o foco onde estava (nao joga pra cima). */
+  function focusKeep() {
+    var d = lastFocusDesc;
+    if (!d || !d.act || d.act === 'tab') return false;
+    var n = document.querySelectorAll('#page .foc'), i, el;
+    for (i = 0; i < n.length; i++) {
+      el = n[i];
+      if (el.getAttribute('data-act') !== d.act) continue;
+      if (d.id && el.getAttribute('data-id') !== d.id) continue;
+      if (d.elId && el.id !== d.elId) continue;
+      setFocus(el); return true;
+    }
+    return false;
+  }
 
   /* ---------- abas ---------- */
   function renderTabs() {
@@ -1066,10 +1110,13 @@
     if (!top.length) { cb(null); return; }
     var idx = 0, best = null;
     (function next() {
-      if (idx >= top.length || (best && !best.opus && best.bitrate >= 256000)) { cb(best); return; }
+      var capNow = prefs().quality * 1000;
+      if (idx >= top.length || (best && !best.opus && best.bitrate >= Math.min(capNow, 256000) && best.bitrate <= capNow)) { cb(best); return; }
       var cand = top[idx++];
       ytStream(cand, function (st) {
-        if (st && (!best || (best.opus && !st.opus) || (!!best.opus === !!st.opus && st.bitrate > best.bitrate)))
+        if (st && (!best || (best.opus && !st.opus) ||
+            (!!best.opus === !!st.opus && st.bitrate <= capNow && (best.bitrate > capNow || st.bitrate > best.bitrate)) ||
+            (!!best.opus === !!st.opus && st.bitrate > capNow && best.bitrate > capNow && st.bitrate < best.bitrate)))
           best = { url: st.url, bitrate: st.bitrate, opus: !!st.opus, videoId: cand.videoId, title: cand.title, source: cand.src, videoUrl: st.videoUrl || '' };
         next();
       });
@@ -1683,7 +1730,7 @@
         return '<div class="setrow foc" data-act="setup-theme" data-id="' + id + '"><span class="v">' + (th === id ? '✓' : '') + '</span><div class="t">' + name + '</div><div class="s">' + desc + '</div></div>';
       }
       page.innerHTML = setupHead(2, 'Visual e som',
-        'Qualidade máxima sempre, sem anúncio (320 kbps só quando a fonte entrega). Escolha o tema e continue.') +
+        'Qualidade máxima por padrão (dá pra girar nas Configurações), Canvas ligado, sem anúncio. Escolha o tema e continue.') +
         '<div class="setup-body">' +
         trow('natal', '🎄 Tema Natal', 'Verde, vermelho e dourado com pisca-pisca') +
         trow('cafezeira', 'Tema Cafezeira', 'Preto e rosa, igual ao Revera') +
@@ -1942,16 +1989,182 @@
       });
     })(0);
   }
-  function openArtist(ar) {
-    if (spBlocked()) { ytFallbackList(ar.name, ar.name + ' official audio'); return; }
-    page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div><div class="loading">Carregando mais ouvidas…</div>';
+  /* ---------- perfil do artista ----------
+     Entrada principal: Tocando agora -> OK na capa/nome ou 'Ver
+     artista'. Pagina com foto, musicas e albuns. Spotify pela API
+     quando liberada; sem Premium/API (ou faixa vinda do YouTube sem
+     artistId), perfil equivalente pelo YouTube. Abrir o perfil NAO
+     para a musica que esta tocando; Voltar volta p/ onde estava. */
+  function cleanArtistName(name, trackName) {
+    var n = String(name || '').replace(/^\s+|\s+$/g, '');
+    n = n.replace(/\s*-\s*Topic$/i, '').replace(/\s*VEVO$/i, '')
+      .replace(/\s*\((official|oficial)[^)]*\)\s*$/i, '')
+      .replace(/\s+(official|oficial)\s*$/i, '')
+      .replace(/^\s+|\s+$/g, '');
+    if (!n && trackName && trackName.indexOf(' - ') > 0)
+      n = trackName.split(' - ')[0].replace(/^\s+|\s+$/g, '');
+    return n;
+  }
+  function currentArtistItem() {
+    if (!current || current.kind === 'radio') return null;
+    var name = cleanArtistName(current.artist || (current.sub || '').split(',')[0], current.name);
+    if (!name && !current.artistId) return null;
+    return { kind: 'artist', artistId: current.artistId || '', name: name || 'Artista',
+      img: current.img || '', sub: 'Artista', fromNow: true };
+  }
+  function openCurrentArtist() {
+    var ar = currentArtistItem();
+    if (!ar) { toast('Nenhum artista tocando agora', 2200); return; }
+    logEvent('app', 'Abrindo perfil do artista: ' + ar.name);
+    openArtist(ar);
+  }
+  function artistBackFn(ar) {
+    return (ar && ar.fromNow) || tab === 'now'
+      ? function () { go('now'); }
+      : function () { go('library'); };
+  }
+  function renderArtistProfile(ar, songs, albums, sourceLabel) {
+    stopPoll();
+    artistProfile = { artistId: ar.artistId || '', name: ar.name, img: ar.img || '',
+      fromNow: !!ar.fromNow, songs: songs || [], albums: albums || [] };
+    backFn = artistBackFn(ar);
+    lists['artist-songs'] = artistProfile.songs;
+    lists['artist-albums'] = artistProfile.albums;
+    var h = '<div class="artist-head">' +
+      '<div class="artist-photo" style="' + seedGrad(ar.name) + '">' +
+      (ar.img ? '<img src="' + esc(bigImg(ar)) + '" onerror="this.style.display=\'none\'">' : '') +
+      '<div class="note">&#9835;</div></div>' +
+      '<div class="artist-meta"><div class="artist-kicker">Artista</div>' +
+      '<div class="artist-name">' + esc(ar.name) + '</div>' +
+      '<div class="artist-sub">' + esc(sourceLabel || '') +
+      (artistProfile.songs.length ? ' · ' + artistProfile.songs.length + ' músicas' : '') +
+      (artistProfile.albums.length ? ' · ' + artistProfile.albums.length + ' álbuns' : '') + '</div>' +
+      '<div class="artist-actions">' +
+      (artistProfile.songs.length ? '<div class="tool foc artist-play" data-act="artist-play-all">&#9654; Tocar músicas</div>' : '') +
+      (ar.artistId ? '<div class="tool foc" data-act="follow-artist">Seguir artista</div>' : '') +
+      '<div class="tool foc" data-act="artist-back">' +
+      (ar.fromNow ? 'Voltar ao Tocando agora' : 'Voltar') + '</div>' +
+      '</div></div></div>';
+    if (artistProfile.songs.length) {
+      h += '<div class="shelf"><div class="shelf-title">Músicas · Mais ouvidas</div><div class="tlist artist-tlist">';
+      for (var i = 0; i < artistProfile.songs.length; i++)
+        h += rowHtml(artistProfile.songs[i], i, 'artist-songs');
+      h += '</div></div>';
+    }
+    if (artistProfile.albums.length)
+      h += shelfHtml(ar.albumsTitle || 'Álbuns', artistProfile.albums, 'artist-albums');
+    if (!artistProfile.songs.length && !artistProfile.albums.length)
+      h += '<div class="empty">Não achei músicas nem álbuns deste artista agora.</div>' +
+        '<div class="setrow foc" data-act="tab" data-id="search"><div class="t">Buscar música</div></div>';
+    page.innerHTML = h; page.scrollTop = 0;
+    focusFirst('.artist-play') || focusFirst('.artist-actions .tool') || focusFirst('.trow') || focusFirst('.setrow');
+    logEvent('app', 'Perfil de ' + ar.name + ': ' + artistProfile.songs.length +
+      ' músicas e ' + artistProfile.albums.length + ' álbuns');
+  }
+  function ytArtistProfile(ar, note) {
+    page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div>' +
+      '<div class="loading">Carregando músicas e álbuns do artista no YouTube…</div>';
     focusFirst('.tab.active');
-    spApi('/artists/' + ar.artistId + '/top-tracks?market=BR', function (d) {
-      renderTrackList(ar.name + ' — mais ouvidas', spTracks(d.tracks, false), 'ar-' + ar.artistId);
-    }, function () {
-      if (spBlocked()) { ytFallbackList(ar.name, ar.name + ' official audio'); return; }
-      page.innerHTML = '<div class="empty">Não consegui carregar o artista.</div>';
+    function toTracks(cands, max, artistName) {
+      var out = [], seen = {}, i, c;
+      for (i = 0; i < cands.length && out.length < max; i++) {
+        c = cands[i];
+        if (!c.videoId || seen[c.videoId]) continue;
+        seen[c.videoId] = 1;
+        out.push({ kind: 'track', videoId: c.videoId, name: c.title,
+          sub: c.author || artistName, artist: artistName, img: c.img,
+          duration: (c.duration || 0) * 1000, ytCand: c });
+      }
+      return out;
+    }
+    ytSearchAll(ar.name + ' official audio', function (cands) {
+      var songs = toTracks(cands || [], 20, ar.name);
+      if (!ar.img && songs.length) ar.img = songs[0].img;
+      ytSearchAll(ar.name + ' álbum completo', function (acands) {
+        var albums = toTracks(acands || [], 12, ar.name);
+        /* Album de verdade costuma ser longo: os longos primeiro. */
+        albums.sort(function (x, y) { return (y.duration || 0) - (x.duration || 0); });
+        ar.albumsTitle = 'Álbuns e coletâneas no YouTube';
+        renderArtistProfile(ar, songs, albums,
+          (note || 'Perfil pelo YouTube') + ' · sem anúncio');
+      });
     });
+  }
+  function spArtistProfile(ar) {
+    page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div>' +
+      '<div class="loading">Carregando músicas e álbuns do artista no Spotify…</div>';
+    focusFirst('.tab.active');
+    var pending = 3, songs = null, albums = [], meta = '', failed = false;
+    function done() {
+      if (--pending > 0) return;
+      if (failed || !songs) { ytArtistProfile(ar, 'Spotify não liberou · perfil pelo YouTube'); return; }
+      ar.albumsTitle = 'Álbuns e singles';
+      renderArtistProfile(ar, songs, albums, meta || 'Perfil pelo Spotify');
+    }
+    spApi('/artists/' + ar.artistId, function (d) {
+      if (d) {
+        if (d.name) ar.name = d.name;
+        if (d.images && d.images.length) ar.img = d.images[0].url;
+        var bits = [];
+        if (d.followers && d.followers.total)
+          bits.push(d.followers.total.toLocaleString('pt-BR') + ' seguidores no Spotify');
+        if (d.genres && d.genres.length) bits.push(d.genres.slice(0, 3).join(', '));
+        meta = bits.join(' · ');
+      }
+      done();
+    }, function () { done(); });
+    spApi('/artists/' + ar.artistId + '/top-tracks?market=BR', function (d) {
+      songs = spTracks(d.tracks, false); done();
+    }, function () { failed = true; done(); });
+    spApi('/artists/' + ar.artistId + '/albums?include_groups=album,single&limit=50&market=BR',
+      function (d) {
+        var items = (d && d.items) || [], seen = {}, i, a, key;
+        for (i = 0; i < items.length; i++) {
+          a = items[i]; if (!a || !a.id) continue;
+          key = norm(a.name) + '|' + (a.release_date || '').slice(0, 4);
+          if (seen[key]) continue;
+          seen[key] = 1;
+          albums.push({ kind: 'album', albumId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '',
+            sub: (a.album_type === 'single' ? 'Single' : 'Álbum') +
+              (a.release_date ? ' · ' + a.release_date.slice(0, 4) : '') +
+              (a.total_tracks ? ' · ' + a.total_tracks + ' faixas' : '') });
+        }
+        done();
+      }, function () { done(); });
+  }
+  function openArtist(ar) {
+    if (!ar) return;
+    ar = { kind: 'artist', artistId: ar.artistId || '',
+      name: cleanArtistName(ar.name, '') || ar.name || 'Artista',
+      img: ar.img || '', sub: ar.sub || 'Artista', fromNow: !!ar.fromNow };
+    backFn = artistBackFn(ar);
+    if (ar.artistId && spConnected() && !spBlocked()) { spArtistProfile(ar); return; }
+    if (!ar.artistId && spConnected() && !spBlocked()) {
+      /* Faixa veio do YouTube: acha o artista no Spotify pelo nome
+         p/ mostrar musicas + albuns de verdade; se nao achar (ou a
+         API bloquear), cai p/ perfil do YouTube sem travar. */
+      page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div>' +
+        '<div class="loading">Procurando o artista…</div>';
+      focusFirst('.tab.active');
+      spApi('/search?type=artist&limit=5&market=BR&q=' + encodeURIComponent(ar.name),
+        function (d) {
+          var items = (d.artists && d.artists.items) || [], best = null, i, a;
+          for (i = 0; i < items.length; i++) {
+            a = items[i]; if (!a || !a.id) continue;
+            if (norm(a.name) === norm(ar.name)) { best = a; break; }
+            if (!best && norm(a.name).indexOf(norm(ar.name)) >= 0) best = a;
+          }
+          if (best) {
+            ar.artistId = best.id; ar.name = best.name;
+            if (best.images && best.images.length) ar.img = best.images[0].url;
+            spArtistProfile(ar);
+          } else ytArtistProfile(ar);
+        },
+        function () { ytArtistProfile(ar); });
+      return;
+    }
+    ytArtistProfile(ar, spBlocked() ? 'Spotify bloqueado sem Premium · perfil pelo YouTube' : 'Perfil pelo YouTube');
   }
 
   /* ---------- busca ---------- */
@@ -2565,9 +2778,14 @@
   function renderNow() {
     var st = current || { name: 'Nada tocando', sub: 'Escolha uma música ou rádio', img: '' };
     var live = !st.duration;
+    var canArtist = !!currentArtistItem();
+    var artistAttrs = canArtist ? ' foc" data-act="open-current-artist' : '';
     var h = '<div id="np"><div id="clock">' + clockStr() + (sleepMin ? ' · sono ' + sleepMin + ' min' : '') + '</div>' +
-      '<div id="np-left">' + coverHtml(st, 'cover').replace('class="cover"', 'id="np-cover"') +
-      '<div id="np-title">' + esc(st.name) + '</div><div id="np-artist">' + esc(st.sub || '') + '</div>' +
+      '<div id="np-left">' + coverHtml(st, 'cover').replace('class="cover"',
+        'id="np-cover"' + (canArtist ? ' class="foc" data-act="open-current-artist"' : '')) +
+      '<div id="np-title" class="' + artistAttrs + '">' + esc(st.name) + '</div>' +
+      '<div id="np-artist" class="' + artistAttrs + '">' + esc(st.sub || '') + '</div>' +
+      (canArtist ? '<div id="np-artist-hint">OK na capa ou no nome abre o artista · músicas e álbuns</div>' : '') +
       (st.album ? '<div id="np-album">' + esc(st.album) + '</div>' : '') +
       '<div id="np-transport">' +
       '<div class="tbtn foc" data-act="prev">⏮</div>' +
@@ -2582,6 +2800,7 @@
       '<div id="np-times"><span id="np-cur">' + (resolving ? 'Buscando equivalente…' : live ? 'AO VIVO' : '0:00') + '</span><span>' +
       (st.duration ? fmtDur(st.duration) + (st.bitrate ? ' · ' + st.bitrate + ' kbps · sem anúncio' : ' · sem anúncio') : st.bitrate ? st.bitrate + ' kbps' : '') + '</span></div></div>' +
       '<div id="np-right"><div id="np-tools">' +
+      (canArtist ? '<div class="tool foc" data-act="open-current-artist">Ver artista</div>' : '') +
       '<div class="tool foc' + (panelMode === 'lyrics' ? ' on' : '') + '" data-act="panel" data-id="lyrics">Letras</div>' +
       '<div class="tool foc' + (panelMode === 'queue' ? ' on' : '') + '" data-act="panel" data-id="queue">Fila</div>' +
       '<div class="tool foc" data-act="queue-next">Tocar a seguir</div>' +
@@ -2592,7 +2811,7 @@
       '<div class="tool foc" data-act="sleep">Sono' + (sleepMin ? ' ' + sleepMin : '') + '</div>' +
       '<div class="tool foc" data-act="blackout">Tela preta</div></div>' +
       '<div id="np-panel"' + (prefs().lyricBig ? ' class="lyric-big"' : '') + '>' + panelHtml() + '</div></div></div>';
-    page.innerHTML = h; focusFirst('.tbtn.main'); updateSeek();
+    page.innerHTML = h; if (!focusKeep()) focusFirst('.tbtn.main'); updateSeek();
   }
   function panelHtml() {
     if (panelMode === 'queue') {
@@ -2645,16 +2864,17 @@
   function renderSettings() {
     var pr = prefs(), e = ext(), s = sp();
     page.innerHTML = '<div class="greet">Configurações</div><div class="greet-sub">Fácil de mexer no controle · sem anúncio · até 320 kbps</div>' +
-      '<div class="setrow foc" data-act="setup-open"><span class="v">3 passos</span><div class="t">Configurar de novo (setup)</div><div class="s">Igual ao JOTV: conectar, visual/som e extensões, antes de abrir</div></div>' +
-      '<div class="setrow foc" data-act="source-choose"><span class="v">' + (pr.source === 'youtube' ? 'YouTube ★' : spConnected() ? 'Spotify' : 'Escolher') + '</span><div class="t">Fonte de música</div><div class="s">Recomendado: YouTube, sem login e sem Premium. Spotify pelo QR fica bloqueado sem Premium do dono</div></div>' +
-      '<div class="setrow foc" data-act="quality"><span class="v">Máxima ★</span><div class="t">Qualidade do áudio</div><div class="s">Sempre a melhor fonte que existir. 320 kbps só quando a fonte entrega; YouTube costuma entregar 128–160 (139 é da fonte, não teto do app)</div></div>' +
-      '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'natal' ? '🎄 Natal' : pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Natal, Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
-      '<div class="setrow foc" data-act="log-open"><span class="v">' + logList().length + ' registros</span><div class="t">Registro (log)</div><div class="s">O que está acontecendo: abertura, login, sincronização, atualização e erros</div></div>' +
       (updateInfo && cmpVer(updateInfo.version, effectiveVersion()) > 0
         ? '<div class="setrow foc" data-act="update-now"><span class="v">v' + esc(updateInfo.version) + '</span><div class="t">⬆️ Atualizar o Cafezeira</div><div class="s">Nova versão disponível' + (updateInfo.notes ? ': ' + esc(updateInfo.notes) : '') + ' — baixa e aplica sozinho</div></div>'
-        : '<div class="setrow foc" data-act="update-check"><span class="v">v' + effectiveVersion() + '</span><div class="t">Verificar atualização</div><div class="s">Procura versão nova e avisa aqui; atualiza sozinho, sem baixar outro arquivo</div></div>') +
+        : '<div class="setrow foc" data-act="update-check"><span class="v">v' + effectiveVersion() + '</span><div class="t">Verificar atualização</div><div class="s">Primeiro item: procura versão nova e avisa aqui; atualiza sozinho, sem baixar outro arquivo</div></div>') +
       (updateMsg ? '<div class="notice">' + esc(updateMsg) + '</div>' : '') +
-      '<div class="setrow foc" data-act="canvas-mode"><span class="v">' + (pr.canvas === 'always' ? 'Sempre' : pr.canvas === 'off' ? 'Desligado' : 'Às vezes') + '</span><div class="t">Vídeo de fundo (Canvas)</div><div class="s">Clipe mudo atrás do Tocando agora quando houver; capa grande desfocada quando não houver</div></div>' +
+      '<div class="setrow foc" data-act="setup-open"><span class="v">3 passos</span><div class="t">Configurar de novo (setup)</div><div class="s">Igual ao JOTV: conectar, visual/som e extensões, antes de abrir</div></div>' +
+      '<div class="setrow foc" data-act="source-choose"><span class="v">' + (pr.source === 'youtube' ? 'YouTube ★' : spConnected() ? 'Spotify' : 'Escolher') + '</span><div class="t">Fonte de música</div><div class="s">Recomendado: YouTube, sem login e sem Premium. Spotify pelo QR fica bloqueado sem Premium do dono</div></div>' +
+      '<div class="setrow foc" data-act="yt-auto"><span class="v">Automático ★</span><div class="t">Playlists do YouTube</div><div class="s">Sem login: suas playlists salvas e as populares atualizam sozinhas ao abrir. Login Google/YouTube não existe neste app/TV; aperte para atualizar agora</div></div>' +
+      '<div class="setrow foc" data-act="quality"><span class="v">' + qualityLabel(pr.quality) + '</span><div class="t">Qualidade do áudio</div><div class="s">Aperte para girar: Máxima até 320 → 256 → 192 → 160 → 128 kbps. Vale na escolha da fonte da próxima música; 320 só quando a fonte entrega (YouTube costuma entregar 128–160)</div></div>' +
+      '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'natal' ? '🎄 Natal' : pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Natal, Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
+      '<div class="setrow foc" data-act="log-open"><span class="v">' + logList().length + ' registros</span><div class="t">Registro (log)</div><div class="s">O que está acontecendo: abertura, login, sincronização, atualização e erros</div></div>' +
+      '<div class="setrow foc" data-act="canvas-mode"><span class="v">' + (pr.canvas === 'always' ? 'Ligado ★' : pr.canvas === 'off' ? 'Desligado' : 'Às vezes') + '</span><div class="t">Vídeo de fundo (Canvas)</div><div class="s">Ligado por padrão: clipe mudo atrás do Tocando agora sempre que houver; capa grande desfocada quando não houver. Aperte para girar Ligado → Às vezes → Desligado</div></div>' +
       '<div class="setrow foc" data-act="volume"><span class="v">' + Math.round(pr.volume * 100) + '%</span><div class="t">Volume do app</div><div class="s">Aperte para girar 20% → 100%</div></div>' +
       setToggle('set-lyricbig', pr.lyricBig, 'Letra grande', 'Letra sincronizada maior no Tocando agora') +
       setToggle('set-follow', e.follow, 'Espelhar Spotify do celular',
@@ -2673,7 +2893,7 @@
       '<div class="setrow"><span class="v">' + stats().plays + '</span><div class="t">Músicas tocadas nesta TV</div><div class="s">Contagem local, só sua</div></div>' +
       '<div class="setrow foc" data-act="clear"><div class="t">Limpar favoritos e recentes</div><div class="s">Apaga a Biblioteca salva nesta TV (não desconecta o Spotify)</div></div>' +
       '<div class="setrow foc" data-act="about"><div class="t">Sobre o Cafezeira</div><div class="s">Versão, autoria e o que funciona nesta TV</div></div>';
-    focusFirst('.setrow');
+    if (!focusKeep()) focusFirst('.setrow');
   }
   function renderLog() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
@@ -2724,7 +2944,8 @@
     setBackdrop(it); stopCanvas(); audio.volume = prefs().volume;
     var r = recents().filter(function (x) { return keyOf(x) !== keyOf(it); });
     var saved = { kind: it.kind, name: it.name, sub: it.sub, artist: it.artist, img: it.img, url: it.url,
-      spotifyId: it.spotifyId, videoId: it.videoId, duration: it.duration, album: it.album, bitrate: it.bitrate };
+      spotifyId: it.spotifyId, videoId: it.videoId, duration: it.duration, album: it.album, bitrate: it.bitrate,
+      artistId: it.artistId, albumId: it.albumId };
     r.unshift(saved); store('cafezeira_recents', r.slice(0, 12)); homeCache = null;
     logEvent('player', 'Tocando: ' + it.name + (it.sub ? ' · ' + it.sub : ''));
     fetchLyrics(it);
@@ -2879,6 +3100,12 @@
     else if (a === 'open-yt-playlist') { var ly = lists[el.getAttribute('data-list')] || []; var jy = +el.getAttribute('data-idx'); if (ly[jy]) openYtPlaylist(ly[jy]); }
     else if (a === 'open-album') { var l3 = lists[el.getAttribute('data-list')] || []; var j3 = +el.getAttribute('data-idx'); if (l3[j3]) openAlbum(l3[j3]); }
     else if (a === 'open-artist') { var l4 = lists[el.getAttribute('data-list')] || []; var j4 = +el.getAttribute('data-idx'); if (l4[j4]) openArtist(l4[j4]); }
+    else if (a === 'open-current-artist') openCurrentArtist();
+    else if (a === 'artist-play-all') {
+      var asongs = (artistProfile && artistProfile.songs) || lists['artist-songs'] || [];
+      if (asongs.length) playItem(asongs[0], asongs, 0);
+    }
+    else if (a === 'artist-back') { if (artistProfile && artistProfile.fromNow) go('now'); else go('library'); }
     else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
     else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
     else if (a === 'sync-now') { autoPullAllPlaylists('manual'); }
@@ -2896,14 +3123,30 @@
       setPref('syncMin', opts[(oi + 1) % opts.length]); scheduleSync(); renderSettings();
     }
     else if (a === 'quality') {
-      setPref('quality', 320);
-      toast('Qualidade máxima já está ligada', 2200);
-      logEvent('app', 'Qualidade máxima confirmada (320 só quando a fonte entrega)');
+      var qopts = [320, 256, 192, 160, 128], qi = qopts.indexOf(prefs().quality);
+      var nq = qopts[(qi + 1) % qopts.length];
+      setPref('quality', nq);
+      toast('Qualidade: ' + qualityLabel(nq), 2400);
+      logEvent('app', 'Qualidade do áudio: ' + qualityLabel(nq) + ' (vale na próxima música)');
+      renderSettings();
+    }
+    else if (a === 'yt-auto') {
+      store('cafezeira_yt_auto_at', Date.now());
+      toast('Atualizando playlists do YouTube…', 2400);
+      logEvent('sync', 'Playlists do YouTube: atualização automática pedida nas Configurações');
+      autoPullAllPlaylists('configurações');
       renderSettings();
     }
     else if (a === 'themes') renderThemes();
     else if (a === 'theme-set') { setPref('theme', id); applyTheme(); renderThemes(); }
-    else if (a === 'canvas-mode') { var co = ['sometimes', 'always', 'off'], ci2 = co.indexOf(prefs().canvas); setPref('canvas', co[(ci2 + 1) % co.length]); if (prefs().canvas === 'off') stopCanvas(); renderSettings(); }
+    else if (a === 'canvas-mode') {
+      var co = ['always', 'sometimes', 'off'], ci2 = co.indexOf(prefs().canvas);
+      setPref('canvas', co[(ci2 + 1) % co.length]);
+      if (prefs().canvas === 'off') stopCanvas();
+      else if (current && current.videoUrl) startCanvas(current.videoUrl, current);
+      toast('Canvas: ' + (prefs().canvas === 'always' ? 'Ligado' : prefs().canvas === 'off' ? 'Desligado' : 'Às vezes'), 2000);
+      renderSettings();
+    }
     else if (a === 'volume') { var v = prefs().volume + 0.2; if (v > 1.01) v = 0.2; setPref('volume', Math.round(v * 10) / 10); audio.volume = prefs().volume; renderSettings(); }
     else if (a === 'set-lyricbig') { setPref('lyricBig', !prefs().lyricBig); document.body.className += ''; renderSettings(); }
     else if (a === 'seek-back') seekBy(-10);
@@ -2928,11 +3171,23 @@
         }, function () { renderLocalPlaylists(); }, { name: plx.name, public: false, description: 'Criada no Cafezeira (TV)' });
       }, function () { renderLocalPlaylists(); });
     }
-    else if (a === 'follow-artist' && current && current.artistId) {
-      if (spConnected() && !spBlocked()) spApiM('PUT', '/me/following?type=artist&ids=' + current.artistId,
-        function () { lyricsText = 'Artista seguido no Spotify.'; renderNow(); },
-        function () { lyricsText = 'Não consegui seguir (pode pedir reconectar pelas novas permissões).'; renderNow(); });
-      else { lyricsText = 'Seguir artista precisa Spotify conectado e API liberada.'; renderNow(); }
+    else if (a === 'follow-artist') {
+      var inProfile = !!document.querySelector('.artist-head');
+      var followId = (inProfile && artistProfile && artistProfile.artistId) || (current && current.artistId) || '';
+      var followName = (inProfile && artistProfile && artistProfile.name) || (current && (current.artist || current.sub)) || 'Artista';
+      if (!followId) { toast('Seguir precisa do artista no Spotify', 2600); }
+      else if (spConnected() && !spBlocked()) spApiM('PUT', '/me/following?type=artist&ids=' + followId,
+        function () {
+          logEvent('app', 'Seguindo artista no Spotify: ' + followName);
+          if (!inProfile && tab === 'now') { lyricsText = 'Artista seguido no Spotify.'; renderNow(); }
+          else toast('Seguindo ' + followName + ' no Spotify', 2600);
+        },
+        function () {
+          if (!inProfile && tab === 'now') { lyricsText = 'Não consegui seguir (pode pedir reconectar pelas novas permissões).'; renderNow(); }
+          else toast('Não consegui seguir agora', 2600);
+        });
+      else if (!inProfile && tab === 'now') { lyricsText = 'Seguir artista precisa Spotify conectado e API liberada.'; renderNow(); }
+      else toast('Seguir precisa Spotify conectado e API liberada', 3000);
     }
     else if (a === 'share' && current) {
       var link = current.spotifyId ? 'https://open.spotify.com/track/' + current.spotifyId
@@ -3115,7 +3370,7 @@
     focusFirst('.themecard.sel') || focusFirst('.themecard');
   }
   if (!prefs().xmas) { setPref('theme', 'natal'); setPref('xmas', true); }
-  setPref('quality', 320);
+  if (!store('cafezeira_canvas_v23')) { store('cafezeira_canvas_v23', true); setPref('canvas', 'always'); logEvent('app', 'Canvas ligado por padrão'); }
   if (spConnected() && spBlocked() && prefs().source !== 'youtube') { setPref('source', 'youtube'); logEvent('app', 'Spotify bloqueado sem Premium · fonte recomendada: YouTube'); }
   if (!store('cafezeira_lyricbig_v15')) { setPref('lyricBig', true); store('cafezeira_lyricbig_v15', true); }
   applyTheme();
@@ -3142,6 +3397,21 @@
   if (spConnected() && spBlocked()) syncBadge('Spotify sem Premium · playlists públicas pelo embed');
   else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();
+  /* YouTube automatico ao abrir (sem login Google nesta TV):
+     populares sempre; salvas repuxam sozinhas no maximo a cada 6h
+     p/ nao pesar (playlist de 3000+ pagina ate acabar). */
+  fetchYtPlaylistsPopular();
+  (function () {
+    var last = store('cafezeira_yt_auto_at') || 0;
+    var ids = ytPlaylists().map(function (x) { return x.ytPlaylistId; }).filter(Boolean);
+    if (ids.length && Date.now() - last > 6 * 60 * 60 * 1000) {
+      store('cafezeira_yt_auto_at', Date.now());
+      logEvent('sync', 'Playlists do YouTube salvas atualizando sozinhas ao abrir');
+      importYtPlaylists(ids, function (n) {
+        if (n) logEvent('sync', n + ' playlist(s) do YouTube atualizada(s) automaticamente');
+      });
+    }
+  })();
   checkUpdate(false);
   setInterval(function () { checkUpdate(false); }, 6 * 60 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) syncIfStale(); });
