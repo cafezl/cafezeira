@@ -228,3 +228,35 @@ body.theme-cafezitos .card.focused,body.theme-cafezitos .themecard.focused{box-s
 #updatebanner .ub-x{color:#C9C9CE;border-radius:999px;padding:16px 26px}
 #updatebanner .ub-btn.focused,#updatebanner .ub-x.focused{transform:scale(1.06);outline:6px solid #FFFFFF;box-shadow:0 0 0 4px #FF2D78,0 14px 40px rgba(0,0,0,.6)}
 body.theme-cafezitos #updatebanner{border-color:#FFD166;background:rgba(6,22,56,.96)}
+
+/* v0.8.0 tela conectar, tema Natal, configuracoes faceis */
+.connectcard{display:inline-block;width:520px;margin-right:26px;vertical-align:top;background:#1A1A1D;border-radius:24px;padding:38px;min-height:260px}
+.connectcard.spotify{background:-webkit-linear-gradient(150deg,#0d3b22,#123);background:linear-gradient(150deg,#0d3b22,#101820)}
+.connectcard.youtube{background:-webkit-linear-gradient(150deg,#4a0d12,#181018);background:linear-gradient(150deg,#4a0d12,#181018)}
+.cc-ico{font-size:72px;margin-bottom:20px}
+.cc-t{font-size:40px;font-weight:bold}
+.cc-s{font-size:25px;color:#C9C9CE;margin-top:10px;line-height:1.4}
+.connectcard.focused{transform:scale(1.06);outline:7px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954,0 18px 50px rgba(0,0,0,.65);z-index:5;position:relative}
+#xmas-lights{position:fixed;top:0;left:0;width:1920px;text-align:center;z-index:40;pointer-events:none}
+#xmas-lights span{display:inline-block;width:14px;height:14px;border-radius:50%;margin:2px 12px;box-shadow:0 0 18px 6px rgba(255,209,102,.45)}
+body.theme-natal{background:#07150d;color:#FFF8E7}
+body.theme-natal #backdrop{background:-webkit-linear-gradient(160deg,#07150d,#0d2b18 55%,#2b0d12);background:linear-gradient(160deg,#07150d,#0d2b18 55%,#2b0d12)}
+body.theme-natal #tabs{background:rgba(7,21,13,.94);border:2px solid rgba(255,209,102,.55)}
+body.theme-natal .tab{color:#CDE8D4}
+body.theme-natal .tab.active{color:#FFF1C8;background:rgba(29,185,84,.28)}
+body.theme-natal .tab.focused,body.theme-natal .key.focused,body.theme-natal .srow.focused,body.theme-natal .trow.focused,body.theme-natal .setrow.focused,body.theme-natal .mode.focused,body.theme-natal .tool.focused{background:#FFD166!important;color:#07150d!important}
+body.theme-natal .card.focused,body.theme-natal .themecard.focused,body.theme-natal .shortcut.focused,body.theme-natal .connectcard.focused{box-shadow:0 0 0 4px #FF3B30,0 18px 50px rgba(0,0,0,.65)}
+body.theme-natal .greet-sub,body.theme-natal .card-sub,body.theme-natal .setrow .s,body.theme-natal .ext-author,body.theme-natal .theme-desc{color:#B9D8C2}
+body.theme-natal .setrow,body.theme-natal .extcard,body.theme-natal .themecard,body.theme-natal .shortcut{background:rgba(13,43,24,.90)}
+body.theme-natal .themecard.sel{outline-color:#FFD166}
+body.theme-natal #search-box{background:#0d2b18}
+body.theme-natal .mode.on{color:#FFD166;background:rgba(255,209,102,.16)}
+body.theme-natal .toggle.on{background:#1DB954}
+body.theme-natal .notice{background:rgba(255,59,48,.20)}
+body.theme-natal #miniplayer{background:rgba(7,21,13,.97);border:2px solid rgba(255,209,102,.45)}
+body.theme-natal .hero-k{color:#FFD166}
+body.theme-natal .seg.on{background:#1DB954}
+body.theme-natal .ext-btn{background:#1DB954}
+.prev-natal{background:-webkit-linear-gradient(160deg,#07150d,#2b0d12);background:linear-gradient(160deg,#07150d,#2b0d12)}
+.prev-natal .tp-tab{background:rgba(255,209,102,.30)}
+.prev-natal .tp-cover{background:-webkit-linear-gradient(135deg,#1DB954,#FF3B30);background:linear-gradient(135deg,#1DB954,#FF3B30)}

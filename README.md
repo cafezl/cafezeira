@@ -7,8 +7,8 @@
 **Spotify por QR · 320 kbps · SnapTube · Temas · Rádio · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.7.4-000000?style=for-the-badge)
-![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.8.0-000000?style=for-the-badge)
+![Licença](https://img.shields.io/badge/direitos-reservados-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
 
@@ -37,7 +37,8 @@ Autoria: **cafezl**.
 | 🧩 **Loja de extensões** | **Loja / Instaladas** com busca, comunidade no GitHub (tópico `cafezeira-extension`) e adicionar por repositório, arquivo ou endereço — igual ao Revera, tudo em pt-BR. |
 | ⚙️ **Configurações** | Spotify Connect e controle pelo celular, músicas parecidas, economia de energia, tela preta, timer de sono e sair da conta. |
 | ⚡ **Início sem tela branca** | Hero e atalhos na hora; skeleton por no máximo 2,5s com fallback rápido se a rede demorar. |
-| 🎨 **Temas** | **Cafezeira** (preto e rosa, igual ao Revera) e **Cafezitos** (azul-marinho e dourado), em Configurações → Temas. |
+| 🎄 **Temas** | **Natal** (verde, vermelho, dourado e pisca-pisca, padrão da v0.8.0), **Cafezeira** (preto e rosa, igual ao Revera) e **Cafezitos** (azul-marinho e dourado), em Configurações → Temas. |
+| 🏠 **Abre nas músicas** | Igual ao Revera: Spotify conectado abre direto em curtidas/playlists; sem conectar, tela inicial para **Conectar Spotify** ou **Usar YouTube**, sem anúncio. |
 | 📲 **Seguir o Spotify** | Espelha na TV o que está tocando no celular/PC, pelo equivalente. |
 | ▶️ **YouTube equivalente até 320 kbps** | Ao tocar uma faixa, busca a mesma música no YouTube/YouTube Music e toca a melhor fonte disponível, até 320 kbps, sem login e sem DRM. |
 | 📻 **Rádio ao vivo** | Estações do Brasil por gênero (Radio Browser), só streams HTTPS. |
@@ -69,19 +70,19 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.7.4.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.8.0.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.7.4.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.8.0.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote
 `Cafezeira1.Cafezeira`), sem perder favoritos e recentes. A partir da
-v0.7.4, as próximas atualizações de código chegam sozinhas pela
+v0.8.0, as próximas atualizações de código chegam sozinhas pela
 auto-atualização (aviso na TV + botão **Atualizar**); só mudança de
 pacote inteiro (ícone/configuração) pede instalar o `.wgt` uma vez.
 
@@ -145,3 +146,11 @@ update.json             manifest de auto-atualização (versão, notas, JS/CSS)
 Feito por **cafezl** · Inspirado no Revera
 
 </div>
+
+
+> **Código e auto-atualização:** o Cafezeira é do cafezl, direitos
+> reservados. O código de atualização fica público neste repositório
+> porque a auto-atualização gratuita usa o GitHub Pages público e um app
+> Tizen em JS sempre pode ser extraído do pacote — fechar o repositório
+> quebraria a atualização sozinha na TV. Não conecta ao Revera por
+> enquanto; é inspirado nele.

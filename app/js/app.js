@@ -1,4 +1,10 @@
-/* Cafezeira Tizen v0.7.4 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.8.0 - inspirado no Revera, autoria cafezl.
+   v0.8.0: abre direto nas musicas (Spotify conectado = biblioteca na
+   frente, igual ao Revera; sem conectar = tela inicial Conectar Spotify
+   ou Usar YouTube), sem anuncio (so audio equivalente), ate 320 kbps,
+   tema Natal padrao, Configuracoes faceis logo no comeco. Sem conectar
+   ao Revera por enquanto. Codigo segue publico porque o auto-update usa
+   o GitHub Pages publico; fechar quebraria a atualizacao sozinha.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -33,8 +39,9 @@
   var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
+  var ytHomeCache = null, ytHomeLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.7.4';
+  var APP_VERSION = '0.8.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -48,7 +55,7 @@
   function keyOf(it) { return it.spotifyId || it.videoId || it.url || it.name; }
   function isFav(it) { var f = favs(), i; for (i = 0; i < f.length; i++) if (keyOf(f[i]) === keyOf(it)) return true; return false; }
   function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false, snaptube: e.snaptube !== false }; }
-  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 320, accent: e.accent || 'rosa', theme: e.theme || 'cafezeira', eco: !!e.eco }; }
+  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 320, accent: e.accent || 'rosa', theme: e.theme || 'natal', eco: !!e.eco, source: e.source || '', onboarded: !!e.onboarded, xmas: !!e.xmas }; }
   function setPref(k, v) { var e = prefs(); e[k] = v; store('cafezeira_prefs', e); }
   function setExt(k, v) { var e = ext(); e[k] = v; store('cafezeira_ext', e); homeCache = null; }
   function seedGrad(name) {
@@ -132,7 +139,7 @@
     }
     if (best) setFocus(best);
   }
-  function focusFirst(sel) { var el = document.querySelector(sel) || focList()[0]; setFocus(el); }
+  function focusFirst(sel) { var el = document.querySelector(sel); if (!el) return false; setFocus(el); return true; }
 
   /* ---------- abas ---------- */
   function renderTabs() {
@@ -727,35 +734,82 @@
     return h + '</div></div>';
   }
   function homeFallbackHtml() {
-    return shelfHtml('Tocadas recentemente', recents(), 'recent') +
-      shelfHtml('Favoritos', favs(), 'fav') +
-      '<div class="shelf"><div class="shelf-title">Comece por aqui</div><div class="row">' +
+    return '<div class="shelf"><div class="shelf-title">Comece por aqui</div><div class="row">' +
       '<div class="shortcut foc" data-act="tab" data-id="search"><div class="sc-ico">🔎</div><div class="card-name">Buscar música</div><div class="card-sub">YouTube, Spotify e rádio</div></div>' +
       '<div class="shortcut foc" data-act="tab" data-id="library"><div class="sc-ico">🎵</div><div class="card-name">Biblioteca</div><div class="card-sub">Playlists, curtidas e downloads</div></div>' +
       '<div class="shortcut foc" data-act="tab" data-id="ext"><div class="sc-ico">🧩</div><div class="card-name">Extensões</div><div class="card-sub">Loja e instaladas</div></div>' +
       '</div></div>';
   }
+  function connectCardsHtml() {
+    return '<div class="shelf"><div class="shelf-title">Conectar para ouvir</div><div class="row">' +
+      '<div class="connectcard foc spotify" data-act="welcome-spotify"><div class="cc-ico">🟢</div><div class="cc-t">Conectar Spotify</div><div class="cc-s">QR no celular · suas playlists e curtidas aqui</div></div>' +
+      '<div class="connectcard foc youtube" data-act="welcome-youtube"><div class="cc-ico">▶️</div><div class="cc-t">Usar YouTube</div><div class="cc-s">Sem login · sem anúncio · até 320 kbps</div></div>' +
+      '<div class="connectcard foc" data-act="tab" data-id="settings"><div class="cc-ico">⚙️</div><div class="cc-t">Configurações</div><div class="cc-s">Fácil de mexer no controle</div></div>' +
+      '</div></div>';
+  }
+  function renderWelcome() {
+    stopPoll(); tab = 'home'; renderTabs(); backFn = null; page.scrollTop = 0; updateMini();
+    page.innerHTML = '<div class="greet">🎄 Cafezeira</div>' +
+      '<div class="greet-sub">Sua música na TV, igual ao Revera: escolha a fonte uma vez e depois abre direto nas músicas · sem anúncio · até 320 kbps</div>' +
+      connectCardsHtml() +
+      shelfHtml('Tocadas recentemente', recents(), 'recent') +
+      shelfHtml('Favoritos', favs(), 'fav') +
+      '<div class="setrow foc" data-act="welcome-skip"><div class="t">Continuar sem conectar</div><div class="s">Buscar música, favoritos e rádio continuam funcionando</div></div>';
+    focusFirst('.connectcard') || focusFirst('.setrow');
+  }
+  function fetchYtHome() {
+    if (ytHomeCache || ytHomeLoading || !ext().yt) return;
+    ytHomeLoading = true;
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return; settled = true; ytHomeLoading = false;
+      var el = document.getElementById('home-yt');
+      if (el && tab === 'home') el.innerHTML = '';
+    }, 7000);
+    ytSearchAll('top musicas brasil official audio', function (cands) {
+      if (settled) return; settled = true; clearTimeout(timer); ytHomeLoading = false;
+      var out = [], i;
+      for (i = 0; i < Math.min(cands.length, 12); i++)
+        out.push({ kind: 'track', videoId: cands[i].videoId, name: cands[i].title, sub: cands[i].author,
+          artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
+      ytHomeCache = shelfHtml('Músicas em alta no YouTube · sem anúncio', out, 'yt-home');
+      var el = document.getElementById('home-yt');
+      if (el && tab === 'home') el.innerHTML = ytHomeCache;
+    });
+  }
   function renderHome() {
-    var e = ext();
-    var head = '<div class="greet">' + greeting() + '</div><div class="greet-sub">Cafezeira' +
-      (e.spotify && spConnected() ? (spBlocked() ? ' · Spotify bloqueado sem Premium · modo sem API' : ' · Spotify sincronizado ' + lastSyncStr()) : '') + (e.radio ? ' · rádio ao vivo' : '') + ' · letras na sua Samsung</div>' + spNoticeHtml();
+    var e = ext(), pr = prefs();
+    if (!spConnected() && !pr.onboarded) { renderWelcome(); return; }
+    var head = '<div class="greet">' + greeting() + (pr.theme === 'natal' ? ' 🎄' : '') + '</div><div class="greet-sub">' +
+      (e.spotify && spConnected()
+        ? (spBlocked() ? 'Spotify conectado · bloqueado sem Premium · modo sem API pelo YouTube' : 'Suas músicas do Spotify · sincronizado ' + lastSyncStr())
+        : pr.source === 'youtube' ? 'YouTube · sem login' : 'Cafezeira') +
+      ' · sem anúncio · até ' + pr.quality + ' kbps</div>' + spNoticeHtml();
     var c = spCache(), spHtml = '';
     if (e.spotify && spConnected()) {
-      spHtml = shelfHtml('Suas playlists do Spotify', c.playlists, 'sp-pl') +
-        shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
+      /* Igual ao Revera: abre direto nas musicas do Spotify, sem hero
+         nem radio na frente. */
+      spHtml = shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
+        shelfHtml('Suas playlists do Spotify', c.playlists, 'sp-pl') +
         shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
         shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
         shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
         shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
-      if (!spHtml) spHtml = spBlocked() ? '' : '<div class="loading">Sincronizando sua biblioteca do Spotify…</div>';
     }
-    /* Nunca tela branca: hero + cache local na hora; skeleton no maximo
-       2,5s e ja cai para atalhos/recentes se a rede demorar. */
-    var instant = homeCache || homeFallbackHtml();
-    page.innerHTML = head + heroHtml() + '<div id="home-sp">' + spHtml + '</div><div id="home-main">' +
-      (homeCache ? homeCache : instant + skeletonHtml()) + '</div>';
-    focusFirst('.card') || focusFirst('.shortcut') || focusFirst('.tab.active');
+    var musicHtml = shelfHtml('Tocadas recentemente', recents(), 'recent') +
+      shelfHtml('Favoritos', favs(), 'fav') +
+      (e.snaptube ? shelfHtml('Downloads · SnapTube', downloads(), 'downloads') : '');
+    var topHtml;
+    if (spHtml) topHtml = spHtml + musicHtml;
+    else if (e.spotify && spConnected() && !spBlocked())
+      topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
+    else topHtml = connectCardsHtml() + musicHtml +
+      '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
+    page.innerHTML = head + topHtml +
+      '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div>';
+    focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
     syncIfStale();
+    if (!spHtml) fetchYtHome();
     if (homeCache) return;
     if (!e.radio) { homeCache = homeFallbackHtml(); var el0 = document.getElementById('home-main'); if (el0) el0.innerHTML = homeCache; return; }
     var done = 0, parts = {}, settled = false;
@@ -767,13 +821,12 @@
     function finish() {
       if (++done < 3) return;
       settled = true; clearTimeout(fallbackTimer);
-      var h = shelfHtml('Tocadas recentemente', recents(), 'recent') +
-        shelfHtml('Rádios em destaque no Brasil', parts.br || [], 'br') +
+      var h = shelfHtml('Rádios em destaque no Brasil', parts.br || [], 'br') +
         shelfHtml('Sertanejo e moda de viola', parts.sert || [], 'sert') +
         shelfHtml('Rock e pop', parts.rock || [], 'rock');
       homeCache = (parts.br && parts.br.length) ? h : homeFallbackHtml();
       var el = document.getElementById('home-main');
-      if (el && tab === 'home') { el.innerHTML = homeCache; if (!document.querySelector('.card.focused,.shortcut.focused')) focusFirst('.card') || focusFirst('.shortcut'); }
+      if (el && tab === 'home') el.innerHTML = homeCache;
     }
     fetchStations('&country=Brazil', function (l) { parts.br = l; finish(); });
     fetchStations('&country=Brazil&tag=sertanejo', function (l) { parts.sert = l; finish(); });
@@ -1152,7 +1205,7 @@
     spSave({ access: null, refresh: null, expires: 0, user: '', clientId: '',
       pkceVerifier: '', pkceTopic: '', apiBlocked: false, apiBlockedAt: 0 });
     homeCache = null;
-    try { localStorage.removeItem('cafezeira_sp_cache'); } catch (e) {}
+    try { localStorage.removeItem('cafezeira_spcache'); } catch (e) {}
   }
   function renderSpSetup(msg) {
     stopPoll(); tab = 'ext'; renderTabs();
@@ -1258,7 +1311,7 @@
           client_id: sp().clientId, code_verifier: sp().pkceVerifier },
         function () {
           if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
-          else { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); }
+          else { setPref('source', 'spotify'); setPref('onboarded', true); syncSpotify(false); go('home'); }
         },
         function (status, d) {
           if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
@@ -1386,7 +1439,7 @@
       '<div class="tbtn small foc' + (repeatMode ? ' on' : '') + '" data-act="repeat">' + (repeatMode === 2 ? '↻¹' : '↻') + '</div></div>' +
       '<div id="np-seek"><div id="np-seek-fill"></div></div>' +
       '<div id="np-times"><span id="np-cur">' + (resolving ? 'Buscando equivalente…' : live ? 'AO VIVO' : '0:00') + '</span><span>' +
-      (st.duration ? fmtDur(st.duration) : st.bitrate ? st.bitrate + ' kbps' : '') + '</span></div></div>' +
+      (st.duration ? fmtDur(st.duration) + (st.bitrate ? ' · ' + st.bitrate + ' kbps · sem anúncio' : ' · sem anúncio') : st.bitrate ? st.bitrate + ' kbps' : '') + '</span></div></div>' +
       '<div id="np-right"><div id="np-tools">' +
       '<div class="tool foc' + (panelMode === 'lyrics' ? ' on' : '') + '" data-act="panel" data-id="lyrics">Letras</div>' +
       '<div class="tool foc' + (panelMode === 'queue' ? ' on' : '') + '" data-act="panel" data-id="queue">Fila</div>' +
@@ -1446,7 +1499,14 @@
   }
   function renderSettings() {
     var pr = prefs(), e = ext(), s = sp();
-    page.innerHTML = '<div class="greet">Configurações</div>' +
+    page.innerHTML = '<div class="greet">Configurações</div><div class="greet-sub">Fácil de mexer no controle · sem anúncio · até 320 kbps</div>' +
+      '<div class="setrow foc" data-act="source-choose"><span class="v">' + (spConnected() ? 'Spotify' : pr.source === 'youtube' ? 'YouTube' : 'Escolher') + '</span><div class="t">Fonte de música</div><div class="s">Conectar Spotify pelo QR ou usar YouTube sem login</div></div>' +
+      '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido (320 kbps quando a fonte permite)</div></div>' +
+      '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'natal' ? '🎄 Natal' : pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Natal, Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
+      (updateInfo && cmpVer(updateInfo.version, effectiveVersion()) > 0
+        ? '<div class="setrow foc" data-act="update-now"><span class="v">v' + esc(updateInfo.version) + '</span><div class="t">⬆️ Atualizar o Cafezeira</div><div class="s">Nova versão disponível' + (updateInfo.notes ? ': ' + esc(updateInfo.notes) : '') + ' — baixa e aplica sozinho</div></div>'
+        : '<div class="setrow foc" data-act="update-check"><span class="v">v' + effectiveVersion() + '</span><div class="t">Verificar atualização</div><div class="s">Procura versão nova e avisa aqui; atualiza sozinho, sem baixar outro arquivo</div></div>') +
+      (updateMsg ? '<div class="notice">' + esc(updateMsg) + '</div>' : '') +
       setToggle('set-follow', e.follow, 'Spotify Connect e controle pelo celular',
         'Sincroniza a reprodução com a sua conta para você controlar a TV pelo celular no Wi-Fi') +
       setToggle('set-automix', e.automix, 'Tocar músicas parecidas automaticamente',
@@ -1458,14 +1518,8 @@
       (spConnected()
         ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v' + effectiveVersion() + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + (spBlocked() ? ' · bloqueado sem Premium' : '') + '</div></div>'
         : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v' + effectiveVersion() + ' · login pelo celular com QR · sem Premium do dono, vale o modo sem API</div></div>') +
-      (updateInfo && cmpVer(updateInfo.version, effectiveVersion()) > 0
-        ? '<div class="setrow foc" data-act="update-now"><span class="v">v' + esc(updateInfo.version) + '</span><div class="t">⬆️ Atualizar o Cafezeira</div><div class="s">Nova versão disponível' + (updateInfo.notes ? ': ' + esc(updateInfo.notes) : '') + ' — baixa e aplica sozinho</div></div>'
-        : '<div class="setrow foc" data-act="update-check"><span class="v">v' + effectiveVersion() + '</span><div class="t">Verificar atualização</div><div class="s">Procura versão nova na vitrine e avisa aqui</div></div>') +
-      (updateMsg ? '<div class="notice">' + esc(updateMsg) + '</div>' : '') +
       '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">' + (spBlocked() ? 'Bloqueado sem Premium — tocar aqui tenta de novo; enquanto isso, modo sem API' : 'Playlists, curtidas, recentes, álbuns e artistas') + '</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
-      '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
-      '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
       '<div class="setrow"><span class="v">' + stats().plays + '</span><div class="t">Músicas tocadas nesta TV</div><div class="s">Contagem local, só sua</div></div>' +
       '<div class="setrow foc" data-act="clear"><div class="t">Limpar favoritos e recentes</div><div class="s">Apaga a Biblioteca salva nesta TV (não desconecta o Spotify)</div></div>' +
       '<div class="setrow foc" data-act="about"><div class="t">Sobre o Cafezeira</div><div class="s">Versão, autoria e o que funciona nesta TV</div></div>';
@@ -1479,8 +1533,8 @@
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
       'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.<br><br>' +
-      'Novidades: auto-atualização com aviso e botão Atualizar (manifest na vitrine, baixa e aplica sozinho), aviso de bloqueio sem Premium com modo sem API (YouTube/rádio/cache), ' +
-      'Configurações e Loja de extensões iguais às do Revera, Início sem tela branca, login Spotify só por QR, temas Cafezeira e Cafezitos, SnapTube e áudio até 320 kbps.</div>' +
+      'Novidades: abre direto nas músicas do Spotify igual ao Revera, tela inicial para conectar Spotify ou usar YouTube, sem anúncio, tema Natal, Configurações fáceis logo no começo, ' +
+      'auto-atualização sozinha, login Spotify só por QR, SnapTube e áudio até 320 kbps quando a fonte permite. Não conecta ao Revera por enquanto.</div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');
   }
@@ -1583,7 +1637,11 @@
   /* ---------- acoes ---------- */
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
-    if (a === 'tab') go(id);
+    if (a === 'welcome-spotify') { setPref('source', 'spotify'); setPref('onboarded', true); renderSpSetup(); }
+    else if (a === 'welcome-youtube') { setPref('source', 'youtube'); setPref('onboarded', true); searchMode = 'music'; go('home'); }
+    else if (a === 'welcome-skip') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); go('home'); }
+    else if (a === 'source-choose') renderWelcome();
+    else if (a === 'tab') go(id);
     else if (a === 'play') { var l = lists[el.getAttribute('data-list')] || []; var i = +el.getAttribute('data-idx'); if (l[i]) playItem(l[i], l, i); }
     else if (a === 'open-playlist') { var l2 = lists[el.getAttribute('data-list')] || []; var j = +el.getAttribute('data-idx'); if (l2[j]) openPlaylist(l2[j]); }
     else if (a === 'open-album') { var l3 = lists[el.getAttribute('data-list')] || []; var j3 = +el.getAttribute('data-idx'); if (l3[j3]) openAlbum(l3[j3]); }
@@ -1713,9 +1771,19 @@
   });
   function applyTheme() {
     var theme = prefs().theme;
-    document.body.className = (theme === 'cafezitos' ? 'theme-cafezitos' : '') + (prefs().eco ? ' eco' : '');
+    document.body.className = (theme === 'cafezitos' ? 'theme-cafezitos' : theme === 'natal' ? 'theme-natal' : '') + (prefs().eco ? ' eco' : '');
+    var lights = document.getElementById('xmas-lights');
+    if (theme === 'natal' && !prefs().eco) {
+      if (!lights) {
+        lights = document.createElement('div'); lights.id = 'xmas-lights';
+        var cols = ['#FF3B30', '#FFD166', '#1DB954', '#2D9CDB', '#FF2D78'], lh = '', li;
+        for (li = 0; li < 48; li++) lh += '<span style="background:' + cols[li % cols.length] + '"></span>';
+        lights.innerHTML = lh; document.body.appendChild(lights);
+      }
+      lights.className = '';
+    } else if (lights) lights.className = 'hidden';
     var colors = { rosa: '#FF2D78', roxo: '#7C3AED', verde: '#1DB954', azul: '#2D9CDB' };
-    var c = theme === 'cafezitos' ? '#FFD166' : (colors[prefs().accent] || colors.rosa);
+    var c = theme === 'cafezitos' || theme === 'natal' ? '#FFD166' : (colors[prefs().accent] || colors.rosa);
     var st = document.getElementById('accent-style');
     if (!st) { st = document.createElement('style'); st.id = 'accent-style'; document.head.appendChild(st); }
     st.textContent = '.tbtn.main,#mini-btn,#np-seek-fill{background:' + c + '!important}' +
@@ -1730,13 +1798,15 @@
         '<div class="theme-name">' + name + (cur === id ? ' ✓' : '') + '</div><div class="theme-desc">' + desc + '</div></div>';
     }
     page.innerHTML = '<div class="greet">Temas</div><div class="greet-sub">Escolha o visual do Cafezeira</div><div class="themegrid">' +
+      card('natal', '🎄 Natal', 'Verde, vermelho e dourado com pisca-pisca', 'prev-natal') +
       card('cafezeira', 'Cafezeira', 'Preto e rosa #FF2D78, igual ao Revera', 'prev-cafezeira') +
       card('cafezitos', 'Cafezitos', 'Azul-marinho e dourado, da vitrine Cafezitos', 'prev-cafezitos') +
       '</div><div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.themecard.sel') || focusFirst('.themecard');
   }
+  if (!prefs().xmas) { setPref('theme', 'natal'); setPref('quality', 320); setPref('xmas', true); }
   applyTheme();
-  go('home');
+  if (spConnected() || prefs().onboarded) go('home'); else renderWelcome();
   if (spConnected() && spBlocked()) syncBadge('Spotify bloqueado sem Premium · modo sem API');
   else if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
   scheduleSync(); scheduleFollow();

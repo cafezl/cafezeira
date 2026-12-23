@@ -1,11 +1,11 @@
 {
-  "version": "0.7.4",
+  "version": "0.8.0",
   "released": "2026-12-23",
-  "notes": "Correção do login Spotify: canal novo para avisar a TV (o antigo foi bloqueado) — atualize e conecte pelo QR de novo.",
+  "notes": "Abre direto nas músicas do Spotify igual ao Revera, tela inicial Conectar Spotify ou Usar YouTube, sem anúncio, até 320 kbps, tema Natal e Configurações fáceis.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "4e112446eb54ba5815fda69b6e0c7c20550c5c3ca4690b6ca9a0d89c419029f2",
-  "cssSha256": "d802c69dbbd11e9ae7978ff0166c333d9a28a9b3740a1b4dbf1f31bd2514b0b7",
+  "codeSha256": "33c7f948c312cebfbac3edd8eb77a43e39e42cf61b73a047252be4582d0dbb16",
+  "cssSha256": "cd1f2d90d9992748cf9656484a87e817d7bc9b56a07b0fc16e804f60fa34da79",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"
