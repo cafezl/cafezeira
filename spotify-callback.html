@@ -7,34 +7,89 @@
 <style>
 body{background:#000;color:#F2F2F5;font-family:sans-serif;text-align:center;padding:48px 24px}
 h1{color:#FF2D78} p{font-size:18px;line-height:1.6;color:#C9C9CE}
-code{word-break:break-all;font-size:12px;color:#8A8A8E}
+button{display:none;background:#1DB954;color:#fff;border:0;font-weight:800;font-size:18px;padding:16px 28px;border-radius:999px;margin:18px auto;cursor:pointer}
 </style>
 </head>
 <body>
 <h1>Cafezeira</h1>
 <p id="msg">Devolvendo a autorização para a TV…</p>
+<button id="retry">Tentar avisar a TV de novo</button>
 <script>
 (function () {
   var q = {};
   location.search.replace(/[?&]([^=]+)=([^&]*)/g, function (_, k, v) { q[k] = decodeURIComponent(v.replace(/\+/g, ' ')); });
   var msg = document.getElementById('msg');
+  var retryBtn = document.getElementById('retry');
   if (q.error) { msg.textContent = 'Autorização não concluída no Spotify. Se foi bloqueio do app, pode ser falta de Premium do dono do app — a TV segue no modo sem API (YouTube/rádio). Volte à TV.'; return; }
   if (!q.code || !q.state) { msg.textContent = 'Faltou o código do Spotify. Volte à TV e tente de novo.'; return; }
   /* state = topico temporario + Client ID publico (sem segredo).
-     O codigo so vale junto da chave PKCE guardada na TV. */
+     O codigo so vale junto da chave PKCE guardada na TV.
+     O ntfy.sh bloqueou publicar de outros sites (403/CORS), entao
+     publicamos em relays alternativos + MQTT retido, com novas
+     tentativas. A TV escuta todos os canais. */
   var dot = q.state.indexOf('.');
   var topic = dot > 0 ? q.state.slice(0, dot) : q.state;
   var clientId = dot > 0 ? q.state.slice(dot + 1) : '';
-  fetch('https://ntfy.sh/' + encodeURIComponent(topic), {
-    method: 'POST',
-    body: JSON.stringify({ code: q.code, clientId: clientId })
-  }).then(function (r) {
-    msg.textContent = r.ok
-      ? 'Pronto! Olhe para a TV: ela conecta sozinha em alguns segundos. Pode fechar esta página.'
-      : 'Não consegui avisar a TV. Confira a internet e tente de novo na TV.';
-  }).catch(function () {
-    msg.textContent = 'Não consegui avisar a TV. Confira a internet e tente de novo na TV.';
-  });
+  var payload = JSON.stringify({ code: q.code, clientId: clientId });
+  var RELAYS = ['https://ntfy.adminforge.de/', 'https://ntfy.mzte.de/'];
+  var BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  var sending = false;
+
+  function mqttBytes(str) { var u = unescape(encodeURIComponent(str)), a = [], i;
+    for (i = 0; i < u.length; i++) a.push(u.charCodeAt(i) & 255); return a; }
+  function mqttUtf(str) { var b = mqttBytes(str); return [b.length >> 8, b.length & 255].concat(b); }
+  function mqttPkt(type, body) { var rl = [], n = body.length, b;
+    do { b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; rl.push(b); } while (n > 0);
+    return new Uint8Array([type].concat(rl).concat(body)); }
+  function publishMqtt(url) {
+    return new Promise(function (resolve) {
+      var ws, settled = false;
+      function done(ok) { if (!settled) { settled = true; try { ws && ws.close(); } catch (e) {} resolve(ok); } }
+      try { ws = new WebSocket(url, 'mqtt'); } catch (e) { resolve(false); return; }
+      setTimeout(function () { done(false); }, 9000);
+      ws.onopen = function () {
+        ws.send(mqttPkt(0x10, mqttUtf('MQTT').concat([4, 2, 0, 60]).concat(mqttUtf('cafezeira-phone-' + topic.slice(-12)))));
+        setTimeout(function () {
+          try {
+            ws.send(mqttPkt(0x31, mqttUtf('cafezeira/pair/' + topic).concat(mqttBytes(payload))));
+            setTimeout(function () { done(true); }, 1200);
+          } catch (e) { done(false); }
+        }, 600);
+      };
+      ws.onerror = function () { done(false); };
+    });
+  }
+  function publishRelay(base, attempt) {
+    return fetch(base + encodeURIComponent(topic), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload
+    }).then(function (r) {
+      if (r.ok) return true;
+      throw new Error('relay ' + r.status);
+    }).catch(function () {
+      if (attempt >= 2) return false;
+      return new Promise(function (res) { setTimeout(res, 1200 * (attempt + 1)); })
+        .then(function () { return publishRelay(base, attempt + 1); });
+    });
+  }
+  function send() {
+    if (sending) return;
+    sending = true;
+    retryBtn.style.display = 'none';
+    msg.textContent = 'Devolvendo a autorização para a TV…';
+    var jobs = RELAYS.map(function (b) { return publishRelay(b, 0); })
+      .concat(BROKERS.map(publishMqtt));
+    Promise.all(jobs).then(function (results) {
+      sending = false;
+      if (results.indexOf(true) >= 0) {
+        msg.textContent = 'Pronto! Olhe para a TV: ela conecta sozinha em alguns segundos. Pode fechar esta página.';
+      } else {
+        msg.textContent = 'Não consegui avisar a TV agora. Confira a internet do celular e toque no botão abaixo — não precisa autorizar de novo.';
+        retryBtn.style.display = 'block';
+      }
+    });
+  }
+  retryBtn.onclick = send;
+  send();
 })();
 </script>
 </body>

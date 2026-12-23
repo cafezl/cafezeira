@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.7.3 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.7.4 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -10,7 +10,10 @@
    v0.7.3: Client ID publico no Pages; se a API bloquear sem Premium do
    dono do app (403), avisa e usa YouTube/radio/cache sem API. Auto-
    atualizacao por update.json no Pages: aviso + botao Atualizar baixa
-   JS/CSS novos, valida e aplica sozinho ao reiniciar o app. */
+   JS/CSS novos, valida e aplica sozinho ao reiniciar o app.
+   v0.7.4: canal de pareamento refeito. O ntfy.sh passou a bloquear
+   publicacao vinda de outros sites (403/CORS, dez/2026), entao o celular
+   publica em relays ntfy alternativos + MQTT retido, e a TV escuta todos. */
 (function () {
   'use strict';
   var audio = document.getElementById('audio');
@@ -30,8 +33,8 @@
   var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
-  var lists = {}, pollTimer = null;
-  var APP_VERSION = '0.7.3';
+  var lists = {}, pollTimer = null, pairSockets = [];
+  var APP_VERSION = '0.7.4';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -138,7 +141,9 @@
       h += '<div class="tab foc' + (TABS[i].id === tab ? ' active' : '') + '" data-act="tab" data-id="' + TABS[i].id + '">' + TABS[i].label + '</div>';
     tabsEl.innerHTML = h;
   }
-  function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+  function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    for (var i = 0; i < pairSockets.length; i++) { try { pairSockets[i].close(); } catch (e) {} }
+    pairSockets = []; }
   function go(id) {
     stopPoll(); backFn = null;
     if (id === 'now' && tab !== 'now') fromTab = tab;
@@ -1233,38 +1238,91 @@
         '<p class="dim">Na primeira vez a página do celular pede uma colagem única; depois fica salvo lá.</p>';
     }
     pairScreen('Conectar Spotify', qrUrl, '', lines);
-    var tries = 0;
-    stopPoll();
-    pollTimer = setInterval(function () {
-      if (++tries > 120) { stopPoll(); renderSpSetup('Tempo esgotado. Tente conectar de novo.'); return; }
-      xhr2('GET', 'https://ntfy.sh/' + topic + '/json?poll=1&since=10m', null, null,
+    /* Canal temporario: o ntfy.sh bloqueou publicar de outros sites
+       (403/CORS), entao escutamos relays alternativos + MQTT retido.
+       O codigo so vale com a chave PKCE guardada nesta TV. */
+    var RELAYS = ['https://ntfy.adminforge.de/', 'https://ntfy.mzte.de/'];
+    var BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    var done = false, tries = 0;
+    function gotPayload(payload) {
+      if (done || !payload) return;
+      var code = null, cid = null;
+      try { var m2 = JSON.parse(payload); code = m2.code || null; cid = m2.clientId || null; }
+      catch (e) { code = payload; }
+      if (!code) return;
+      done = true; stopPoll();
+      if (cid) spSave({ clientId: cid });
+      if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return; }
+      var w = document.querySelector('.pair-wait'); if (w) w.textContent = 'Autorização recebida! Conectando…';
+      spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
+          client_id: sp().clientId, code_verifier: sp().pkceVerifier },
+        function () {
+          if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
+          else { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); }
+        },
+        function (status, d) {
+          if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
+          else renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.');
+        });
+    }
+    function pollRelay(base) {
+      xhr2('GET', base + topic + '/json?poll=1&since=10m', null, null,
         function (d, status, text) {
-          var ls = String(text || '').split('\n'), i, code = null, cid = null;
+          var ls = String(text || '').split('\n'), i;
           for (i = 0; i < ls.length; i++) {
             if (!ls[i]) continue;
-            try {
-              var msg = JSON.parse(ls[i]);
-              if (msg.event === 'message' && msg.message) {
-                try { var m2 = JSON.parse(msg.message); code = m2.code || msg.message; cid = m2.clientId || null; }
-                catch (e) { code = msg.message; }
-              }
+            try { var msg = JSON.parse(ls[i]);
+              if (msg.event === 'message' && msg.message) gotPayload(msg.message);
             } catch (e) {}
           }
-          if (!code) return;
-          stopPoll();
-          if (cid) spSave({ clientId: cid });
-          if (!sp().clientId) { renderSpSetup('Não veio a identificação do app. Tente de novo pelo QR.'); return; }
-          spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
-              client_id: sp().clientId, code_verifier: sp().pkceVerifier },
-            function () {
-              if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
-              else { renderSpSetup('Conectado! Suas playlists já estão na Biblioteca.'); syncSpotify(false); }
-            },
-            function (status, d) {
-              if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
-              else renderSpSetup('O Spotify recusou a autorização. Tente de novo pelo QR.');
-            });
         }, function () {});
+    }
+    /* MQTT 3.1.1 minimo sobre WebSocket (ES5): assina o topico e recebe
+       a mensagem retida que o celular publicou. */
+    function mqttBytes(str) { var u = unescape(encodeURIComponent(str)), a = [], i;
+      for (i = 0; i < u.length; i++) a.push(u.charCodeAt(i) & 255); return a; }
+    function mqttUtf(str) { var b = mqttBytes(str); return [b.length >> 8, b.length & 255].concat(b); }
+    function mqttPkt(type, body) { var rl = [], n = body.length, b;
+      do { b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; rl.push(b); } while (n > 0);
+      return new Uint8Array([type].concat(rl).concat(body)); }
+    function mqttListen(url) {
+      var ws;
+      try { ws = new WebSocket(url, 'mqtt'); } catch (e) { return; }
+      ws.binaryType = 'arraybuffer';
+      pairSockets.push(ws);
+      var buf = [];
+      ws.onopen = function () {
+        ws.send(mqttPkt(0x10, mqttUtf('MQTT').concat([4, 2, 0, 60]).concat(mqttUtf('cafezeira-tv-' + topic.slice(-12)))));
+        setTimeout(function () { try {
+          ws.send(mqttPkt(0x82, [0, 1].concat(mqttUtf('cafezeira/pair/' + topic)).concat([0])));
+        } catch (e) {} }, 600);
+      };
+      ws.onmessage = function (ev) {
+        var data = new Uint8Array(ev.data), i;
+        for (i = 0; i < data.length; i++) buf.push(data[i]);
+        while (buf.length >= 2) {
+          var mult = 1, len = 0, pos = 1, digit;
+          do { if (pos >= buf.length) return; digit = buf[pos++]; len += (digit & 127) * mult; mult *= 128; } while (digit & 128);
+          if (buf.length < pos + len) return;
+          var type = buf[0] >> 4, qos = (buf[0] >> 1) & 3, body = buf.slice(pos, pos + len);
+          buf = buf.slice(pos + len);
+          if (type === 3 && body.length > 2) {
+            var tl = (body[0] << 8) | body[1], off = 2 + tl + (qos > 0 ? 2 : 0), payload = '';
+            for (i = off; i < body.length; i++) payload += String.fromCharCode(body[i]);
+            try { payload = decodeURIComponent(escape(payload)); } catch (e) {}
+            gotPayload(payload);
+          }
+        }
+      };
+      ws.onerror = function () {};
+    }
+    stopPoll();
+    for (var bi = 0; bi < BROKERS.length; bi++) mqttListen(BROKERS[bi]);
+    pollRelay(RELAYS[0]); pollRelay(RELAYS[1]);
+    pollTimer = setInterval(function () {
+      if (done) return;
+      if (++tries > 120) { stopPoll(); renderSpSetup('Tempo esgotado. Tente conectar de novo.'); return; }
+      pollRelay(RELAYS[tries % RELAYS.length]);
     }, 3000);
   }
 
