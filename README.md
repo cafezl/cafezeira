@@ -7,7 +7,7 @@
 **Spotify · YouTube equivalente · Rádio ao vivo · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.3.0-000000?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.4.0-000000?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
@@ -30,10 +30,12 @@ Autoria: **cafezl**.
 
 | Recurso | Como funciona |
 |---|---|
-| 🎧 **Spotify** | Suas playlists, músicas curtidas e mais ouvidas na Biblioteca/Início, busca e fila. Login pelo celular com QR, sem digitar senha na TV. |
+| 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. Login pelo celular com QR. |
+| 📲 **Seguir o Spotify** | Espelha na TV o que está tocando no celular/PC, pelo equivalente. |
 | ▶️ **YouTube equivalente** | Ao tocar uma faixa, busca a mesma música no YouTube/YouTube Music e toca o áudio, sem login e sem DRM. |
 | 📻 **Rádio ao vivo** | Estações do Brasil por gênero (Radio Browser), só streams HTTPS. |
-| 🎤 **Letras** | Letras sincronizadas no player (LRCLIB). |
+| 🎤 **Letras sincronizadas** | Linha atual destacada e rolando no player (LRCLIB). |
+| 🔀 **Shuffle / repeat / AutoMix** | Fila inteligente que continua com o mesmo artista quando acaba. |
 | 🔌 **Extensões** | Aba de extensões com liga/desliga, estilo Revera. |
 | ❤️ **Favoritos e recentes** | Salvos na própria TV. |
 | 🔍 **Busca** | Teclado na tela, modos Música · YouTube / Spotify / Rádio. |
@@ -59,14 +61,14 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.3.0.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.4.0.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.3.0.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.4.0.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote

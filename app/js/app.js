@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.3.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.4.0 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -19,7 +19,8 @@
   ];
   var tab = 'home', fromTab = 'home', backFn = null;
   var queue = [], qIdx = -1, current = null, playing = false, resolving = false;
-  var panelMode = 'lyrics', lyricsText = '', sleepMin = 0, sleepTimer = null;
+  var panelMode = 'lyrics', lyricsText = '', lyricsLines = [], sleepMin = 0, sleepTimer = null;
+  var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
   var lists = {}, pollTimer = null, editor = null, editorLower = false;
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -32,7 +33,9 @@
   function recents() { return store('cafezeira_recents') || []; }
   function keyOf(it) { return it.spotifyId || it.videoId || it.url || it.name; }
   function isFav(it) { var f = favs(), i; for (i = 0; i < f.length; i++) if (keyOf(f[i]) === keyOf(it)) return true; return false; }
-  function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false }; }
+  function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false }; }
+  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 192, accent: e.accent || 'rosa' }; }
+  function setPref(k, v) { var e = prefs(); e[k] = v; store('cafezeira_prefs', e); }
   function setExt(k, v) { var e = ext(); e[k] = v; store('cafezeira_ext', e); homeCache = null; }
   function seedGrad(name) {
     var h = 0, i; name = name || '?';
@@ -85,6 +88,12 @@
     if (!el) return;
     if (focused) focused.className = focused.className.replace(/\s*focused/g, '');
     focused = el; el.className += ' focused';
+    var row = el.parentNode;
+    if (row && row.className === 'row') {
+      var rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
+      if (er.right > rr.right - 40) row.scrollLeft += er.right - rr.right + 80;
+      if (er.left < rr.left + 40) row.scrollLeft = Math.max(0, row.scrollLeft - (rr.left - er.left + 80));
+    }
     var r = el.getBoundingClientRect();
     if (r.bottom > 1000) page.scrollTop += r.bottom - 980;
     if (r.top < 120 && tab !== 'now') page.scrollTop = Math.max(0, page.scrollTop + r.top - 140);
@@ -135,7 +144,7 @@
     return '<div class="' + cls + '" style="' + seedGrad(st.name) + '"><div class="note">♪</div></div>';
   }
   function cardHtml(st, idx, listId) {
-    var act = st.kind === 'playlist' ? 'open-playlist' : 'play';
+    var act = st.kind === 'playlist' ? 'open-playlist' : st.kind === 'album' ? 'open-album' : st.kind === 'artist' ? 'open-artist' : 'play';
     return '<div class="card foc" data-act="' + act + '" data-list="' + listId + '" data-idx="' + idx + '">' +
       coverHtml(st, 'cover') + '<div class="card-name">' + esc(st.name) + '</div>' +
       '<div class="card-sub">' + esc(st.sub || '') + (st.bitrate ? ' · ' + st.bitrate + ' kbps' : '') + '</div></div>';
@@ -144,7 +153,7 @@
     if (!list || !list.length) return '';
     lists[listId] = list;
     var h = '<div class="shelf"><div class="shelf-title">' + esc(title) + '</div><div class="row">', i;
-    for (i = 0; i < Math.min(list.length, 8); i++) h += cardHtml(list[i], i, listId);
+    for (i = 0; i < Math.min(list.length, 12); i++) h += cardHtml(list[i], i, listId);
     return h + '</div></div>';
   }
   function rowHtml(it, idx, listId) {
@@ -157,7 +166,7 @@
   function greeting() { var h = new Date().getHours(); return h < 6 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
   /* ================= Spotify ================= */
-  var SP_SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-top-read user-read-private';
+  var SP_SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-library-modify user-top-read user-read-private user-read-recently-played user-read-currently-playing user-read-playback-state user-follow-read';
   var SP_DEFAULT_REDIRECT = 'https://cafezl.github.io/cafezeira/spotify-callback.html';
   function sp() { return store('cafezeira_spotify') || {}; }
   function spSave(patch) { var s = sp(), k; for (k in patch) if (patch.hasOwnProperty(k)) s[k] = patch[k]; store('cafezeira_spotify', s); return s; }
@@ -174,27 +183,29 @@
         cb(d.access_token);
       }, function () { cb(null); });
   }
-  function spApi(path, ok, fail) {
+  function spApiM(method, path, ok, fail) {
     spToken(function (tok) {
       if (!tok) { fail(401); return; }
-      xhr2('GET', 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + tok }, null,
+      xhr2(method, 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + tok }, null,
         function (d) { ok(d); },
         function (status) {
           if (status === 401) { spSave({ access: null, expires: 0 }); spToken(function (t2) {
             if (!t2) { fail(401); return; }
-            xhr2('GET', 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + t2 }, null,
+            xhr2(method, 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + t2 }, null,
               function (d) { ok(d); }, function (s2) { fail(s2); });
           }); } else fail(status);
         });
     });
   }
+  function spApi(path, ok, fail) { spApiM('GET', path, ok, fail); }
   function spTrack(t) {
     if (!t || !t.id) return null;
     var artists = [], i;
     for (i = 0; i < (t.artists || []).length; i++) artists.push(t.artists[i].name);
     return { kind: 'track', spotifyId: t.id, name: t.name, sub: artists.join(', '), artist: artists[0] || '',
       img: t.album && t.album.images && t.album.images.length ? t.album.images[0].url : '',
-      duration: t.duration_ms || 0, album: t.album ? t.album.name : '' };
+      duration: t.duration_ms || 0, album: t.album ? t.album.name : '', albumId: t.album ? t.album.id : '',
+      artistId: t.artists && t.artists.length ? t.artists[0].id : '' };
   }
   function spTracks(items, wrapped) {
     var out = [], i, t;
@@ -209,6 +220,164 @@
           sub: (p.tracks ? p.tracks.total : 0) + ' faixas · ' + (p.owner ? p.owner.display_name || '' : '') }); }
       ok(out);
     }, function () { ok([]); });
+  }
+
+
+  /* ================= sincronizacao continua Spotify =================
+     Cache local + sync na abertura, periodico, ao voltar p/ Inicio/
+     Biblioteca se velho, e manual. So re-renderiza se algo mudou.
+     Curtir na TV sincroniza de volta (user-library-modify). */
+  function spCache() { return store('cafezeira_spcache') || {}; }
+  function spCacheSave(patch) { var c = spCache(), k; for (k in patch) if (patch.hasOwnProperty(k)) c[k] = patch[k]; store('cafezeira_spcache', c); return c; }
+  function syncBadge(txt) { var el = document.getElementById('syncbadge'); if (el) el.textContent = txt || ''; }
+  function lastSyncStr() {
+    var c = spCache(); if (!c.lastSync) return 'nunca';
+    var d = new Date(c.lastSync);
+    return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes() + ':' + (d.getSeconds() < 10 ? '0' : '') + d.getSeconds();
+  }
+  function sigOf(c) {
+    function ids(list, k) { var o = [], i; list = list || []; for (i = 0; i < list.length; i++) o.push(list[i][k] || list[i].name); return o.join(','); }
+    return [ids(c.playlists, 'playlistId'), ids(c.liked, 'spotifyId'), ids(c.top, 'spotifyId'),
+      ids(c.recent, 'spotifyId'), ids(c.albums, 'albumId'), ids(c.artists, 'artistId')].join('|');
+  }
+  function rerenderPreservingFocus() {
+    if (editor || pollTimer) return;
+    var fa = focused ? focused.getAttribute('data-act') : null;
+    var fl = focused ? focused.getAttribute('data-list') : null;
+    var fi = focused ? focused.getAttribute('data-idx') : null;
+    var fid = focused ? focused.getAttribute('data-id') : null;
+    if (tab === 'home') renderHome();
+    else if (tab === 'library') renderLibrary();
+    else if (tab === 'ext') renderExt();
+    else if (tab === 'settings') renderSettings();
+    else return;
+    var sel = null;
+    if (fa) {
+      var nodes = document.querySelectorAll('[data-act="' + fa + '"]'), i;
+      for (i = 0; i < nodes.length; i++) {
+        if (fl && nodes[i].getAttribute('data-list') !== fl) continue;
+        if (fi && nodes[i].getAttribute('data-idx') !== fi) continue;
+        if (fid && nodes[i].getAttribute('data-id') !== fid) continue;
+        sel = nodes[i]; break;
+      }
+    }
+    if (sel) setFocus(sel);
+  }
+  function spPaged(path, max, ok) {
+    var items = [];
+    function next(offset) {
+      var sep = path.indexOf('?') >= 0 ? '&' : '?';
+      spApi(path + sep + 'limit=50&offset=' + offset, function (d) {
+        items = items.concat(d.items || []);
+        if (d.next && items.length < max) next(offset + 50); else ok(items);
+      }, function (st) { ok(items.length ? items : null, st); });
+    }
+    next(0);
+  }
+  function syncSpotify(manual, done) {
+    if (syncRunning || !ext().spotify || !spConnected()) { if (done) done(false); return; }
+    syncRunning = true; syncBadge('⟳ Sincronizando Spotify…');
+    var before = sigOf(spCache()), patch = {}, pending = 7, hadError = 0, scopeError = false;
+    function fin() {
+      if (--pending > 0) return;
+      syncRunning = false;
+      patch.lastSync = Date.now();
+      var c = spCacheSave(patch);
+      var changed = sigOf(c) !== before;
+      syncBadge(scopeError ? 'Spotify: reconecte p/ novas permissões' :
+        'Spotify sincronizado ' + lastSyncStr());
+      if (changed || manual) rerenderPreservingFocus();
+      if (done) done(changed);
+    }
+    function err(st) { hadError++; if (st === 403) scopeError = true; }
+    spPaged('/me/playlists', 200, function (items, st) {
+      if (items) { var out = [], i, p;
+        for (i = 0; i < items.length; i++) { p = items[i]; if (!p) continue;
+          out.push({ kind: 'playlist', playlistId: p.id, name: p.name, snapshot: p.snapshot_id || '',
+            img: p.images && p.images.length ? p.images[0].url : '',
+            sub: (p.tracks ? p.tracks.total : 0) + ' faixas · ' + (p.owner ? p.owner.display_name || '' : '') }); }
+        patch.playlists = out;
+      } else err(st);
+      fin();
+    });
+    spPaged('/me/tracks', 200, function (items, st) {
+      if (items) patch.liked = spTracks(items, true); else err(st); fin();
+    });
+    spApi('/me/top/tracks?limit=30&time_range=medium_term', function (d) { patch.top = spTracks(d.items, false); fin(); },
+      function (st) { err(st); fin(); });
+    spApi('/me/player/recently-played?limit=30', function (d) {
+      var seen = {}, out = [], i, t;
+      for (i = 0; i < (d.items || []).length; i++) { t = spTrack(d.items[i].track);
+        if (t && !seen[t.spotifyId]) { seen[t.spotifyId] = 1; out.push(t); } }
+      patch.recent = out; fin();
+    }, function (st) { err(st); fin(); });
+    spPaged('/me/albums', 100, function (items, st) {
+      if (items) { var out = [], i, a;
+        for (i = 0; i < items.length; i++) { a = items[i] && items[i].album; if (!a) continue;
+          out.push({ kind: 'album', albumId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '',
+            sub: (a.artists && a.artists.length ? a.artists[0].name : '') + (a.total_tracks ? ' · ' + a.total_tracks + ' faixas' : '') }); }
+        patch.albums = out;
+      } else err(st);
+      fin();
+    });
+    spApi('/me/following?type=artist&limit=30', function (d) {
+      var list = (d.artists && d.artists.items) || [], out = [], i, a;
+      for (i = 0; i < list.length; i++) { a = list[i];
+        out.push({ kind: 'artist', artistId: a.id, name: a.name,
+          img: a.images && a.images.length ? a.images[0].url : '', sub: 'Artista seguido' }); }
+      patch.artists = out; fin();
+    }, function (st) { err(st); fin(); });
+    spApi('/me/top/artists?limit=20&time_range=medium_term', function (d) {
+      var out = [], i, a;
+      for (i = 0; i < (d.items || []).length; i++) { a = d.items[i];
+        out.push({ kind: 'artist', artistId: a.id, name: a.name,
+          img: a.images && a.images.length ? a.images[0].url : '', sub: 'Muito ouvido por você' }); }
+      patch.topArtists = out; fin();
+    }, function (st) { err(st); fin(); });
+  }
+  function scheduleSync() {
+    if (syncTimer) clearInterval(syncTimer);
+    var min = prefs().syncMin;
+    if (!min || !ext().sync) return;
+    syncTimer = setInterval(function () { syncSpotify(false); }, min * 60000);
+  }
+  function syncIfStale() {
+    var c = spCache();
+    if (ext().sync && spConnected() && (!c.lastSync || Date.now() - c.lastSync > 60000)) syncSpotify(false);
+  }
+  /* Seguir o Spotify: espelha o que esta tocando no celular/PC */
+  function followTick() {
+    if (!ext().follow || !spConnected() || resolving) return;
+    spApi('/me/player/currently-playing', function (d) {
+      if (!d || !d.is_playing || !d.item) return;
+      var t = spTrack(d.item);
+      if (!t || t.spotifyId === followLastId) return;
+      followLastId = t.spotifyId;
+      if (current && current.spotifyId === t.spotifyId && playing) return;
+      playItem(t, [t], 0);
+    }, function () {});
+  }
+  function scheduleFollow() {
+    if (followTimer) clearInterval(followTimer);
+    if (!ext().follow) return;
+    followTimer = setInterval(followTick, 15000);
+  }
+  function spLikeSync(it, like) {
+    if (!it.spotifyId || !spConnected()) return;
+    spApiM(like ? 'PUT' : 'DELETE', '/me/tracks?ids=' + it.spotifyId, function () {
+      var c = spCache(), liked = c.liked || [], i, found = false;
+      for (i = 0; i < liked.length; i++) if (liked[i].spotifyId === it.spotifyId) found = true;
+      if (like && !found) liked.unshift(it);
+      if (!like) liked = liked.filter(function (x) { return x.spotifyId !== it.spotifyId; });
+      spCacheSave({ liked: liked });
+    }, function () {});
+  }
+  function isLiked(it) {
+    if (!it || !it.spotifyId) return false;
+    var liked = spCache().liked || [], i;
+    for (i = 0; i < liked.length; i++) if (liked[i].spotifyId === it.spotifyId) return true;
+    return false;
   }
 
   /* SHA-256 puro (M47 sem crypto.subtle confiavel) p/ PKCE S256 */
@@ -340,7 +509,7 @@
           if (!ss[i].url) continue;
           var mp4 = (ss[i].mimeType || '').indexOf('audio/mp4') === 0 || ss[i].format === 'M4A';
           var br = ss[i].bitrate || 0;
-          if (mp4 && br <= 256000 && (!best || br > best.bitrate)) best = { url: ss[i].url, bitrate: br };
+          if (mp4 && br <= prefs().quality * 1000 && (!best || br > best.bitrate)) best = { url: ss[i].url, bitrate: br };
         }
         cb(best ? best.url : null);
       }, function () { cb(null); });
@@ -350,7 +519,7 @@
         for (i = 0; i < fs.length; i++) {
           if ((fs[i].type || '').indexOf('audio/mp4') !== 0 || !fs[i].url) continue;
           var br = parseInt(fs[i].bitrate, 10) || 0;
-          if (br <= 256000 && (!best || br > best.bitrate)) best = { url: fs[i].url, bitrate: br };
+          if (br <= prefs().quality * 1000 && (!best || br > best.bitrate)) best = { url: fs[i].url, bitrate: br };
         }
         cb(best ? best.url : null);
       }, function () { cb(null); });
@@ -369,15 +538,22 @@
     });
   }
   function fetchLyrics(item) {
-    lyricsText = '';
+    lyricsText = ''; lyricsLines = [];
     if (!ext().lyrics || item.kind === 'radio') return;
     xhr('https://lrclib.net/api/get?artist_name=' + encodeURIComponent(item.artist || item.sub || '') +
         '&track_name=' + encodeURIComponent(item.name),
       function (d) {
-        if (current === item && d && (d.plainLyrics || d.syncedLyrics)) {
-          lyricsText = d.plainLyrics || String(d.syncedLyrics).replace(/\[[0-9:.]+\]/g, '');
-          if (tab === 'now' && panelMode === 'lyrics') renderNow();
+        if (current !== item || !d) return;
+        lyricsLines = [];
+        if (d.syncedLyrics) {
+          var lines = String(d.syncedLyrics).split('\n'), i, m;
+          for (i = 0; i < lines.length; i++) {
+            m = /^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/.exec(lines[i]);
+            if (m) lyricsLines.push({ t: (+m[1]) * 60 + (+m[2]), text: m[3] });
+          }
         }
+        lyricsText = d.plainLyrics || lyricsLines.map(function (l) { return l.text; }).join('\n');
+        if ((lyricsText || lyricsLines.length) && tab === 'now' && panelMode === 'lyrics') renderNow();
       }, function () {});
   }
 
@@ -385,14 +561,21 @@
   function renderHome() {
     var e = ext();
     var head = '<div class="greet">' + greeting() + '</div><div class="greet-sub">Cafezeira' +
-      (e.spotify && spConnected() ? ' · Spotify conectado' : '') + (e.radio ? ' · rádio ao vivo' : '') + ' · letras na sua Samsung</div>';
-    page.innerHTML = head + '<div id="home-sp"></div><div id="home-main">' +
+      (e.spotify && spConnected() ? ' · Spotify sincronizado ' + lastSyncStr() : '') + (e.radio ? ' · rádio ao vivo' : '') + ' · letras na sua Samsung</div>';
+    var c = spCache(), spHtml = '';
+    if (e.spotify && spConnected()) {
+      spHtml = shelfHtml('Suas playlists do Spotify', c.playlists, 'sp-pl') +
+        shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
+        shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
+        shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
+        shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
+        shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
+      if (!spHtml) spHtml = '<div class="loading">Sincronizando sua biblioteca do Spotify…</div>';
+    }
+    page.innerHTML = head + '<div id="home-sp">' + spHtml + '</div><div id="home-main">' +
       (homeCache || '<div class="loading">Carregando prateleiras…</div>') + '</div>';
     focusFirst('.card') || focusFirst('.tab.active');
-    if (e.spotify && spConnected()) spPlaylists(function (pls) {
-      var el = document.getElementById('home-sp');
-      if (el && tab === 'home') el.innerHTML = shelfHtml('Suas playlists do Spotify', pls, 'sp-pl');
-    });
+    syncIfStale();
     if (homeCache || !e.radio) { if (!e.radio) document.getElementById('home-main').innerHTML = shelfHtml('Tocadas recentemente', recents(), 'recent'); return; }
     var done = 0, parts = {};
     function finish() {
@@ -418,21 +601,21 @@
     if (!f.length && !r.length && !spConnected())
       h += '<div class="empty">Nada por aqui ainda.<br>Busque uma música ou toque uma rádio e aperte ♥ para favoritar.</div>';
     h += shelfHtml('Favoritos', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent');
-    page.innerHTML = h; focusFirst('.card') || focusFirst('.setrow');
     if (e.spotify && spConnected()) {
-      spPlaylists(function (pls) {
-        var el = document.getElementById('lib-sp');
-        if (el && tab === 'library') el.innerHTML = shelfHtml('Playlists do Spotify', pls, 'sp-pl') + '<div id="lib-sp2"></div>';
-        spApi('/me/tracks?limit=50', function (d) {
-          var el2 = document.getElementById('lib-sp2');
-          if (el2 && tab === 'library') el2.innerHTML = shelfHtml('Músicas curtidas', spTracks(d.items, true), 'sp-liked');
-        }, function () {});
-        spApi('/me/top/tracks?limit=20&time_range=medium_term', function (d) {
-          var el2 = document.getElementById('lib-sp2');
-          if (el2 && tab === 'library') el2.innerHTML += shelfHtml('Suas mais ouvidas', spTracks(d.items, false), 'sp-top');
-        }, function () {});
-      });
+      var c = spCache();
+      h = '<div class="greet">Biblioteca</div><div class="greet-sub">Spotify sincronizado ' + lastSyncStr() +
+        ' · atualiza sozinho</div>' +
+        shelfHtml('Playlists do Spotify', c.playlists, 'sp-pl') +
+        shelfHtml('Músicas curtidas', c.liked, 'sp-liked') +
+        shelfHtml('Suas mais ouvidas', c.top, 'sp-top') +
+        shelfHtml('Ouvidas recentemente no Spotify', c.recent, 'sp-recent') +
+        shelfHtml('Álbuns salvos', c.albums, 'sp-albums') +
+        shelfHtml('Artistas seguidos', c.artists, 'sp-followed') +
+        shelfHtml('Favoritos nesta TV', f, 'fav') + shelfHtml('Tocadas recentemente', r, 'recent');
+      if (!c.playlists) h += '<div class="loading">Sincronizando…</div>';
     }
+    page.innerHTML = h; focusFirst('.card') || focusFirst('.setrow');
+    syncIfStale();
   }
 
   function renderTrackList(title, items, listId) {
@@ -460,6 +643,23 @@
     pageFetch(0);
   }
 
+  function openAlbum(al) {
+    page.innerHTML = '<div class="greet">' + esc(al.name) + '</div><div class="loading">Carregando faixas…</div>';
+    focusFirst('.tab.active');
+    spApi('/albums/' + al.albumId + '/tracks?limit=50', function (d) {
+      var items = spTracks(d.items, false), i;
+      for (i = 0; i < items.length; i++) { if (!items[i].img) items[i].img = al.img; if (!items[i].album) items[i].album = al.name; }
+      renderTrackList(al.name, items, 'al-' + al.albumId);
+    }, function () { page.innerHTML = '<div class="empty">Não consegui carregar o álbum.</div>'; });
+  }
+  function openArtist(ar) {
+    page.innerHTML = '<div class="greet">' + esc(ar.name) + '</div><div class="loading">Carregando mais ouvidas…</div>';
+    focusFirst('.tab.active');
+    spApi('/artists/' + ar.artistId + '/top-tracks?market=BR', function (d) {
+      renderTrackList(ar.name + ' — mais ouvidas', spTracks(d.tracks, false), 'ar-' + ar.artistId);
+    }, function () { page.innerHTML = '<div class="empty">Não consegui carregar o artista.</div>'; });
+  }
+
   /* ---------- busca ---------- */
   var KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('');
   function renderSearch() {
@@ -480,8 +680,9 @@
     if (!searchResults.length) return '<div class="srow"><small>Digite e aperte Buscar.</small></div>';
     lists.search = searchResults;
     var h = '', i;
-    for (i = 0; i < Math.min(searchResults.length, 8); i++)
-      h += '<div class="srow foc" data-act="play" data-list="search" data-idx="' + i + '">' + esc(searchResults[i].name) +
+    for (i = 0; i < Math.min(searchResults.length, 10); i++)
+      var ract = searchResults[i].kind === 'playlist' ? 'open-playlist' : searchResults[i].kind === 'album' ? 'open-album' : searchResults[i].kind === 'artist' ? 'open-artist' : 'play';
+      h += '<div class="srow foc" data-act="' + ract + '" data-list="search" data-idx="' + i + '">' + esc(searchResults[i].name) +
         '<small>' + esc(searchResults[i].sub || '') + (searchResults[i].duration ? ' · ' + fmtDur(searchResults[i].duration) : '') + '</small></div>';
     return h;
   }
@@ -496,8 +697,20 @@
     }
     if (searchMode === 'radio') fetchStations('&name=' + encodeURIComponent(searchText), done);
     else if (searchMode === 'spotify')
-      spApi('/search?type=track&limit=20&market=BR&q=' + encodeURIComponent(searchText),
-        function (d) { done(spTracks(d.tracks ? d.tracks.items : [], false)); }, function () { done([]); });
+      spApi('/search?type=track,album,artist,playlist&limit=10&market=BR&q=' + encodeURIComponent(searchText),
+        function (d) {
+          var out = spTracks(d.tracks ? d.tracks.items : [], false), i, a;
+          var als = (d.albums && d.albums.items) || [];
+          for (i = 0; i < als.length; i++) { a = als[i]; if (a) out.push({ kind: 'album', albumId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '', sub: 'Álbum · ' + (a.artists && a.artists.length ? a.artists[0].name : '') }); }
+          var ars = (d.artists && d.artists.items) || [];
+          for (i = 0; i < ars.length; i++) { a = ars[i]; if (a) out.push({ kind: 'artist', artistId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '', sub: 'Artista' }); }
+          var pls = (d.playlists && d.playlists.items) || [];
+          for (i = 0; i < pls.length; i++) { a = pls[i]; if (a) out.push({ kind: 'playlist', playlistId: a.id, name: a.name,
+            img: a.images && a.images.length ? a.images[0].url : '', sub: 'Playlist · ' + (a.tracks ? a.tracks.total : 0) + ' faixas' }); }
+          done(out);
+        }, function () { done([]); });
     else {
       ytSearchAll(searchText, function (cands) {
         var out = [], i;
@@ -531,7 +744,16 @@
       extCard('radio', 'Rádio ao vivo', 'Radio Browser', 'v1.0',
         'Rádios do Brasil e do mundo em HTTPS, prateleiras por gênero e busca por nome.',
         '<span>#radio</span><span>#ao-vivo</span>', e.radio, '') +
-      extCard('lyrics', 'Letras', 'LRCLIB', 'v1.0',
+      extCard('sync', 'Sincronização Spotify', 'cafezl', 'v1.0',
+        'Mantém playlists, curtidas, mais ouvidas, recentes, álbuns e artistas sempre atualizados nesta TV, sozinho. Curtir aqui sincroniza de volta para o Spotify.',
+        '<span>#sync</span><span>#biblioteca</span>', e.sync, 'última ' + lastSyncStr()) +
+      extCard('follow', 'Seguir o Spotify', 'cafezl', 'v1.0',
+        'Espelha na TV o que está tocando no seu celular/PC: trocou a música lá, toca aqui pelo equivalente. Verificação a cada 15 segundos.',
+        '<span>#spotify-connect</span><span>#espelho</span>', e.follow, '') +
+      extCard('automix', 'AutoMix — fila inteligente', 'cafezl', 'v1.0',
+        'Quando a fila acaba, continua com músicas do mesmo artista para não parar o som.',
+        '<span>#automix</span><span>#fila</span>', e.automix, '') +
+      extCard('lyrics', 'Letras sincronizadas', 'LRCLIB', 'v1.0',
         'Letra da música tocando no painel do Tocando agora.',
         '<span>#letras</span>', e.lyrics, '') +
       '</div>' +
@@ -692,7 +914,9 @@
       '<div class="tbtn foc" data-act="prev">⏮</div>' +
       '<div class="tbtn main foc" data-act="toggle">' + (playing ? '❚❚' : '▶') + '</div>' +
       '<div class="tbtn foc" data-act="next">⏭</div>' +
-      '<div class="tbtn foc" data-act="fav">' + (current && isFav(current) ? '♥' : '♡') + '</div></div>' +
+      '<div class="tbtn foc" data-act="fav">' + (current && (isFav(current) || isLiked(current)) ? '♥' : '♡') + '</div>' +
+      '<div class="tbtn small foc' + (shuffle ? ' on' : '') + '" data-act="shuffle">⇄</div>' +
+      '<div class="tbtn small foc' + (repeatMode ? ' on' : '') + '" data-act="repeat">' + (repeatMode === 2 ? '↻¹' : '↻') + '</div></div>' +
       '<div id="np-seek"><div id="np-seek-fill"></div></div>' +
       '<div id="np-times"><span id="np-cur">' + (resolving ? 'Buscando equivalente…' : live ? 'AO VIVO' : '0:00') + '</span><span>' +
       (st.duration ? fmtDur(st.duration) : st.bitrate ? st.bitrate + ' kbps' : '') + '</span></div></div>' +
@@ -712,6 +936,13 @@
         h += '<div class="srow foc" data-act="playq" data-idx="' + i + '">' + (i === qIdx ? '▶ ' : '') + esc(queue[i].name) + '<small>' + esc(queue[i].sub || '') + '</small></div>';
       return h;
     }
+    if (lyricsLines.length) {
+      var t = audio.currentTime || 0, cur = -1, i, h2 = '';
+      for (i = 0; i < lyricsLines.length; i++) if (lyricsLines[i].t <= t) cur = i;
+      for (i = 0; i < lyricsLines.length; i++)
+        h2 += '<div class="lyr' + (i === cur ? ' cur' : '') + '">' + esc(lyricsLines[i].text || '♪') + '</div>';
+      return h2;
+    }
     if (lyricsText) return esc(lyricsText).replace(/\n/g, '<br>');
     return '<span class="dim">Letras aparecem aqui quando encontradas (LRCLIB).</span>';
   }
@@ -722,11 +953,33 @@
     fill.style.width = pct + '%';
     if (cur && !resolving) cur.textContent = fmtDur(audio.currentTime * 1000);
   }
-  setInterval(updateSeek, 1000);
+  var lastLyrSec = -1;
+  setInterval(function () {
+    updateSeek();
+    if (tab === 'now' && panelMode === 'lyrics' && lyricsLines.length && playing) {
+      var sec = Math.floor(audio.currentTime || 0);
+      if (sec !== lastLyrSec) {
+        lastLyrSec = sec;
+        var panel = document.getElementById('np-panel');
+        if (panel) {
+          panel.innerHTML = panelHtml();
+          var curEl = panel.querySelector('.lyr.cur');
+          if (curEl) panel.scrollTop = Math.max(0, curEl.offsetTop - 300);
+        }
+      }
+    }
+  }, 500);
 
   /* ---------- configuracoes / sobre ---------- */
+  function stats() { return store('cafezeira_stats') || { plays: 0 }; }
   function renderSettings() {
+    var pr = prefs();
     page.innerHTML = '<div class="greet">Configurações</div>' +
+      '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
+      '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
+      '<div class="setrow foc" data-act="quality"><span class="v">' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Teto de bitrate do equivalente YouTube</div></div>' +
+      '<div class="setrow foc" data-act="accent"><span class="v">' + pr.accent + '</span><div class="t">Cor do Cafezeira</div><div class="s">Rosa, roxo, verde ou azul</div></div>' +
+      '<div class="setrow"><span class="v">' + stats().plays + '</span><div class="t">Músicas tocadas nesta TV</div><div class="s">Contagem local, só sua</div></div>' +
       '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
       '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela e continua tocando. Qualquer tecla acorda</div></div>' +
       '<div class="setrow foc" data-act="clear"><div class="t">Limpar favoritos e recentes</div><div class="s">Apaga a Biblioteca salva nesta TV (não desconecta o Spotify)</div></div>' +
@@ -736,17 +989,20 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.3.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v0.4.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
-      'Também: rádio ao vivo, busca, letras, timer de sono e tela preta, tudo pelo controle.</div>' +
+      'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
+      'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.</div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');
   }
 
   /* ---------- reproducao ---------- */
   function playItem(it, list, idx) {
-    current = it; queue = list || [it]; qIdx = idx || 0; lyricsText = '';
+    current = it; queue = list || [it]; qIdx = idx || 0; lyricsText = ''; lyricsLines = [];
+    var stt = stats(); stt.plays = (stt.plays || 0) + 1; store('cafezeira_stats', stt);
+    document.getElementById('backdrop').style.cssText = seedGrad(it.name) + ';opacity:.28';
     var r = recents().filter(function (x) { return keyOf(x) !== keyOf(it); });
     var saved = { kind: it.kind, name: it.name, sub: it.sub, artist: it.artist, img: it.img, url: it.url,
       spotifyId: it.spotifyId, videoId: it.videoId, duration: it.duration, album: it.album, bitrate: it.bitrate };
@@ -790,8 +1046,34 @@
   }
   function step(d) {
     if (!queue.length) return;
-    qIdx = (qIdx + d + queue.length) % queue.length;
+    if (shuffle && queue.length > 1 && d > 0) {
+      var n = qIdx;
+      while (n === qIdx) n = Math.floor(Math.random() * queue.length);
+      qIdx = n;
+    } else qIdx = (qIdx + d + queue.length) % queue.length;
     playItem(queue[qIdx], queue, qIdx);
+  }
+  function automixNext() {
+    if (!current || !ext().automix) { playing = false; if (tab === 'now') renderNow(); updateMini(); return; }
+    var it = current;
+    function go2(list) {
+      list = (list || []).filter(function (x) { return keyOf(x) !== keyOf(it); });
+      if (!list.length) { playing = false; if (tab === 'now') renderNow(); updateMini(); return; }
+      queue = queue.concat(list);
+      playItem(queue[qIdx + 1], queue, qIdx + 1);
+    }
+    if (it.artistId && spConnected())
+      spApi('/artists/' + it.artistId + '/top-tracks?market=BR',
+        function (d) { go2(spTracks(d.tracks, false)); }, function () { go2([]); });
+    else if (it.artist || it.sub)
+      ytSearchAll((it.artist || it.sub) + ' official audio', function (cands) {
+        var out = [], i;
+        for (i = 0; i < Math.min(cands.length, 10); i++)
+          out.push({ kind: 'track', videoId: cands[i].videoId, name: cands[i].title, sub: cands[i].author,
+            artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
+        go2(out);
+      });
+    else go2([]);
   }
   function updateMini() {
     var m = document.getElementById('miniplayer');
@@ -816,15 +1098,34 @@
     if (a === 'tab') go(id);
     else if (a === 'play') { var l = lists[el.getAttribute('data-list')] || []; var i = +el.getAttribute('data-idx'); if (l[i]) playItem(l[i], l, i); }
     else if (a === 'open-playlist') { var l2 = lists[el.getAttribute('data-list')] || []; var j = +el.getAttribute('data-idx'); if (l2[j]) openPlaylist(l2[j]); }
+    else if (a === 'open-album') { var l3 = lists[el.getAttribute('data-list')] || []; var j3 = +el.getAttribute('data-idx'); if (l3[j3]) openAlbum(l3[j3]); }
+    else if (a === 'open-artist') { var l4 = lists[el.getAttribute('data-list')] || []; var j4 = +el.getAttribute('data-idx'); if (l4[j4]) openArtist(l4[j4]); }
+    else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
+    else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
+    else if (a === 'sync-now') { syncSpotify(true); }
+    else if (a === 'sync-interval') {
+      var opts = [1, 5, 15, 30, 0], oi = opts.indexOf(prefs().syncMin);
+      setPref('syncMin', opts[(oi + 1) % opts.length]); scheduleSync(); renderSettings();
+    }
+    else if (a === 'quality') {
+      var qo = [96, 128, 192, 256], qi = qo.indexOf(prefs().quality);
+      setPref('quality', qo[(qi + 1) % qo.length]); renderSettings();
+    }
+    else if (a === 'accent') {
+      var ao = ['rosa', 'roxo', 'verde', 'azul'], ai = ao.indexOf(prefs().accent);
+      setPref('accent', ao[(ai + 1) % ao.length]); applyAccent(); renderSettings();
+    }
     else if (a === 'playq') { var q = +el.getAttribute('data-idx'); if (queue[q]) playItem(queue[q], queue, q); }
     else if (a === 'toggle' || a === 'mini-toggle') toggle();
     else if (a === 'prev') step(-1);
     else if (a === 'next') step(1);
     else if (a === 'fav' && current) {
-      var f = favs();
-      if (isFav(current)) f = f.filter(function (x) { return keyOf(x) !== keyOf(current); });
+      var f = favs(), was = isFav(current) || isLiked(current);
+      if (was) f = f.filter(function (x) { return keyOf(x) !== keyOf(current); });
       else f.unshift(current);
-      store('cafezeira_favs', f); renderNow();
+      store('cafezeira_favs', f);
+      spLikeSync(current, !was);
+      renderNow();
     }
     else if (a === 'panel') { panelMode = id; renderNow(); }
     else if (a === 'sleep') cycleSleep();
@@ -832,7 +1133,7 @@
     else if (a === 'clear') { store('cafezeira_favs', []); store('cafezeira_recents', []); homeCache = null; renderSettings(); }
     else if (a === 'about') renderAbout();
     else if (a === 'mode') { searchMode = id; searchResults = []; renderSearch(); }
-    else if (a === 'ext-toggle') { setExt(id, !ext()[id]); renderExt(); }
+    else if (a === 'ext-toggle') { setExt(id, !ext()[id]); scheduleSync(); scheduleFollow(); if (id === 'follow' && ext().follow) followTick(); if (id === 'sync' && ext().sync) syncSpotify(false); renderExt(); }
     else if (a === 'sp-setup') renderSpSetup();
     else if (a === 'sp-connect') spConnect();
     else if (a === 'sp-disconnect') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSpSetup('Desconectado.'); }
@@ -889,7 +1190,12 @@
       for (var i = 0; i < keys.length; i++) tizen.tvinputdevice.registerKey(keys[i]);
     }
   } catch (e) {}
-  audio.addEventListener('ended', function () { if (queue.length > 1) step(1); else { playing = false; if (tab === 'now') renderNow(); updateMini(); } });
+  audio.addEventListener('ended', function () {
+    if (repeatMode === 2 && current) { playItem(current, queue, qIdx); return; }
+    if (qIdx < queue.length - 1) { step(1); return; }
+    if (repeatMode === 1 && queue.length) { playItem(queue[0], queue, 0); return; }
+    automixNext();
+  });
   audio.addEventListener('error', function () {
     if (resolving || !current) return;
     playing = false;
@@ -897,5 +1203,17 @@
     if (tab === 'now') renderNow();
     updateMini();
   });
+  function applyAccent() {
+    var colors = { rosa: '#FF2D78', roxo: '#7C3AED', verde: '#1DB954', azul: '#2D9CDB' };
+    var c = colors[prefs().accent] || colors.rosa;
+    var st = document.getElementById('accent-style');
+    if (!st) { st = document.createElement('style'); st.id = 'accent-style'; document.head.appendChild(st); }
+    st.textContent = '.tbtn.main,#mini-btn,#np-seek-fill{background:' + c + '!important}' +
+      '#np-artist,.tool.on,.mode.on,.pair-code,.setrow .v,.about b{color:' + c + '!important}';
+  }
+  applyAccent();
   go('home');
+  if (spConnected()) { syncBadge('Spotify sincronizado ' + lastSyncStr()); syncSpotify(false); }
+  scheduleSync(); scheduleFollow();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncIfStale(); });
 })();
