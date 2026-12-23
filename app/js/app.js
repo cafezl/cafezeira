@@ -1,4 +1,8 @@
-/* Cafezeira Tizen v0.12.0
+/* Cafezeira Tizen v0.13.0
+   v0.13.0: interface igual Spotify: Sua Biblioteca a esquerda com
+   playlists, coluna principal com Musicas em alta, Artistas
+   populares e Paradas (Top Brasil numerado), dados do YouTube sem
+   login quando nao ha API do Spotify.
    v0.12.0: interface refeita (tela inicial bonita, cartoes sem
    sobreposicao e sem icone quebrado), Registro (log) visivel do que
    acontece (abertura, login/QR, sincronizacao, atualizacao, play e
@@ -59,9 +63,9 @@
   var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
-  var ytHomeCache = null, ytHomeLoading = false;
+  var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.12.0';
+  var APP_VERSION = '0.13.0';
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
@@ -978,6 +982,91 @@
       '<div class="shortcut foc" data-act="tab" data-id="ext"><div class="sc-ico">🧩</div><div class="card-name">Extensões</div><div class="card-sub">Loja e instaladas</div></div>' +
       '</div></div>';
   }
+  function sideRowHtml(it, idx, listId, actName) {
+    return '<div class="side-row foc" data-act="' + actName + '" data-list="' + listId + '" data-idx="' + idx + '">' +
+      (it.img ? '<img class="side-img" src="' + esc(it.img) + '" onerror="this.style.display=\'none\'">'
+              : '<span class="side-img side-ph" style="' + seedGrad(it.name) + '">&#9835;</span>') +
+      '<span class="side-main"><span class="side-name">' + esc(it.name) + '</span>' +
+      '<small>' + esc(it.sub || 'Playlist') + '</small></span></div>';
+  }
+  function sideLibHtml() {
+    var c = spCache(), h = '<aside class="side-lib"><div class="side-head">' +
+      '<span class="side-title">Sua Biblioteca</span><span class="side-plus foc" data-act="sp-public-add">+</span></div>' +
+      '<div class="side-chips"><span class="side-chip foc" data-act="tab" data-id="library">Playlists</span>' +
+      '<span class="side-chip foc" data-act="tab" data-id="library">Artistas</span>' +
+      '<span class="side-chip foc" data-act="tab" data-id="library">Álbuns</span></div>';
+    if (spConnected() && c.liked && c.liked.length)
+      h += '<div class="side-row foc" data-act="side-liked"><span class="side-img side-liked">&#9829;</span>' +
+        '<span class="side-main"><span class="side-name">Músicas Curtidas</span><small>Playlist · ' + c.liked.length + ' músicas</small></span></div>';
+    var pls = (c.playlists || []).concat(publicPlaylists());
+    lists['side-pl'] = pls;
+    for (var i = 0; i < Math.min(pls.length, 7); i++) h += sideRowHtml(pls[i], i, 'side-pl', 'open-playlist');
+    var locals = localPlaylists();
+    for (var j = 0; j < Math.min(locals.length, 3); j++)
+      h += '<div class="side-row foc" data-act="local-open" data-idx="' + j + '"><span class="side-img side-ph" style="' + seedGrad(locals[j].name) + '">&#9835;</span>' +
+        '<span class="side-main"><span class="side-name">' + esc(locals[j].name) + '</span><small>Playlist · nesta TV</small></span></div>';
+    if (favs().length)
+      h += '<div class="side-row foc" data-act="tab" data-id="library"><span class="side-img side-liked">&#9829;</span>' +
+        '<span class="side-main"><span class="side-name">Favoritos</span><small>Playlist · ' + favs().length + ' músicas</small></span></div>';
+    if (downloads().length)
+      h += '<div class="side-row foc" data-act="tab" data-id="library"><span class="side-img side-ph">&#11015;</span>' +
+        '<span class="side-main"><span class="side-name">Downloads</span><small>' + downloads().length + ' salvas nesta TV</small></span></div>';
+    if (!pls.length && !locals.length)
+      h += '<div class="side-empty">Suas playlists aparecem aqui.<br>Conecte o Spotify ou puxe uma playlist pública.</div>';
+    h += spConnected()
+      ? '<div class="side-connect foc" data-act="sp-public-add">+ Puxar playlist pública</div>'
+      : '<div class="side-connect foc" data-act="welcome-spotify">Entrar no Spotify</div>';
+    return h + '</aside>';
+  }
+  function discoveryHtml() {
+    if (discoveryCache) return discoveryCache;
+    return '<div id="home-discovery"><div class="shelf"><div class="shelf-title">Músicas em alta</div>' +
+      '<div class="loading">Carregando as mais tocadas…</div></div></div>';
+  }
+  function fetchDiscovery() {
+    if (discoveryCache || discoveryLoading || !ext().yt) return;
+    discoveryLoading = true;
+    ytSearchAll('top musicas brasil mais tocadas official audio', function (cands) {
+      discoveryLoading = false;
+      var tracks = [], i;
+      for (i = 0; i < Math.min(cands.length, 20); i++)
+        tracks.push({ kind: 'track', videoId: cands[i].videoId, name: cands[i].title, sub: cands[i].author,
+          artist: cands[i].author, img: cands[i].img, duration: cands[i].duration * 1000, ytCand: cands[i] });
+      if (!tracks.length) return;
+      var seen = {}, artists = [];
+      for (i = 0; i < tracks.length && artists.length < 10; i++) {
+        var a = (tracks[i].artist || '').replace(/\s*-\s*Topic$/i, '');
+        if (a && !seen[a.toLowerCase()]) { seen[a.toLowerCase()] = 1;
+          artists.push({ name: a, sub: 'Artista popular', img: tracks[i].img }); }
+      }
+      var spArtists = spCache().topArtists;
+      var artistHtml;
+      if (spArtists && spArtists.length) artistHtml = shelfHtml('Artistas populares', spArtists, 'sp-artists');
+      else {
+        artistHtml = '<div class="shelf"><div class="shelf-title">Artistas populares</div><div class="row">';
+        for (i = 0; i < artists.length; i++)
+          artistHtml += '<div class="card artist-card foc" data-act="artist-search" data-id="' + esc(artists[i].name) + '">' +
+            '<div class="cover artist-cover" style="' + seedGrad(artists[i].name) + '">' +
+            (artists[i].img ? '<img src="' + esc(bigImg(artists[i])) + '" onerror="this.style.display=\'none\'">' : '') +
+            '<div class="note">&#9835;</div></div><div class="card-name">' + esc(artists[i].name) + '</div>' +
+            '<div class="card-sub">Artista popular</div></div>';
+        artistHtml += '</div></div>';
+      }
+      lists['charts'] = tracks;
+      var chart = '<div class="shelf"><div class="shelf-title">Paradas · Top Brasil</div><div class="chart-grid">', k;
+      for (k = 0; k < Math.min(tracks.length, 10); k++)
+        chart += '<div class="chart-row foc" data-act="play" data-list="charts" data-idx="' + k + '">' +
+          '<span class="chart-num">' + (k + 1) + '</span>' +
+          (tracks[k].img ? '<img class="timg" src="' + esc(tracks[k].img) + '" onerror="this.style.display=\'none\'">' : '<span class="timg ph">&#9835;</span>') +
+          '<span class="tmain"><span class="tname">' + esc(tracks[k].name) + '</span><small>' + esc(tracks[k].sub || '') + '</small></span></div>';
+      chart += '</div></div>';
+      discoveryCache = shelfHtml('Músicas em alta', tracks.slice(0, 12), 'trending') + artistHtml + chart;
+      lists['trending'] = tracks.slice(0, 12);
+      var el = document.getElementById('home-discovery');
+      if (el && tab === 'home') el.innerHTML = discoveryCache;
+      logEvent('app', 'Músicas em alta, artistas populares e paradas carregados');
+    });
+  }
   function connectCardsHtml() {
     return '<div class="connectrow">' +
       '<div class="connectcard foc spotify" data-act="welcome-spotify">' +
@@ -1007,11 +1096,13 @@
       '<div class="welcome-t">Sua música na TV</div>' +
       '<div class="welcome-s">Spotify ou YouTube, sem anúncio, até 320 kbps quando a fonte permite. Escolha uma vez e depois abre direto nas suas músicas.</div>' +
       '<div class="welcome-status"><span class="status-dot' + (spConnected() && !spBlocked() ? ' ok' : '') + '"></span>' + esc(st) + '</div></div></div>' +
-      connectCardsHtml() +
+      '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + connectCardsHtml() +
+      discoveryHtml() +
       '<div class="welcome-bottom">' + logPanelHtml() +
       '<div class="setrow foc welcome-skip" data-act="welcome-skip"><div class="t">Continuar sem conectar</div><div class="s">Buscar música, favoritos e rádio continuam funcionando</div></div></div>' +
       shelfHtml('Tocadas recentemente', recents(), 'recent') +
-      shelfHtml('Favoritos', favs(), 'fav');
+      shelfHtml('Favoritos', favs(), 'fav') + '</div></div>';
+    fetchDiscovery();
     focusFirst('.connectcard') || focusFirst('.setrow');
   }
   function fetchYtHome() {
@@ -1063,10 +1154,11 @@
       topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
     else topHtml = connectCardsHtml() + pubHtml + musicHtml +
       '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
-    page.innerHTML = head + topHtml + logPanelHtml() +
-      '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div>';
+    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + head + topHtml +
+      discoveryHtml() + logPanelHtml() +
+      '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div></div></div>';
     focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
-    syncIfStale();
+    syncIfStale(); fetchDiscovery();
     if (!spHtml) fetchYtHome();
     if (homeCache) return;
     if (!e.radio) { homeCache = homeFallbackHtml(); var el0 = document.getElementById('home-main'); if (el0) el0.innerHTML = homeCache; return; }
@@ -2151,6 +2243,8 @@
     else if (a === 'clear') { store('cafezeira_favs', []); store('cafezeira_recents', []); homeCache = null; renderSettings(); }
     else if (a === 'about') renderAbout();
     else if (a === 'log-open') renderLog();
+    else if (a === 'side-liked') renderTrackList('Músicas Curtidas', spCache().liked || [], 'sp-liked');
+    else if (a === 'artist-search') { searchText = id || ''; searchMode = 'music'; go('search'); doSearch(); }
     else if (a === 'log-clear') { store('cafezeira_log', []); logEvent('app', 'Registro limpo'); renderLog(); }
     else if (a === 'mode') { searchMode = id; searchResults = []; renderSearch(); }
     else if (a === 'ext-toggle') {

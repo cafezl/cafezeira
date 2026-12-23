@@ -334,3 +334,51 @@ body.eco #canvas-video,body.eco #backdrop-img{display:none}
 #np-transport .tbtn{vertical-align:middle}
 .pair-info .logpanel{margin:24px 0 0;width:980px}
 body.theme-cafezitos .welcome-hero{border-color:rgba(255,209,102,.55)}
+
+/* v0.13.0 interface igual Spotify: biblioteca esquerda + paradas */
+.sp-layout{position:relative}
+.side-lib{position:absolute;left:36px;top:18px;width:410px;background:rgba(18,18,18,.94);
+ border-radius:22px;padding:26px 22px;border:1px solid rgba(255,255,255,.10)}
+.side-head{overflow:hidden;margin-bottom:20px}
+.side-title{float:left;font-size:31px;font-weight:bold}
+.side-plus{float:right;width:52px;height:52px;line-height:48px;text-align:center;border-radius:50%;
+ background:rgba(255,255,255,.12);font-size:36px}
+.side-plus.focused{background:#fff;color:#000;outline:5px solid #1DB954}
+.side-chips{margin-bottom:18px;white-space:nowrap}
+.side-chip{display:inline-block;background:rgba(255,255,255,.12);border-radius:999px;
+ padding:10px 18px;font-size:21px;margin-right:8px}
+.side-chip.focused{background:#fff;color:#000;outline:5px solid #1DB954}
+.side-row{overflow:hidden;padding:10px;border-radius:14px;margin-bottom:4px}
+.side-row.focused{background:rgba(255,255,255,.16);outline:4px solid #fff;box-shadow:0 0 0 3px #1DB954}
+.side-img{float:left;width:64px;height:64px;border-radius:10px}
+.side-ph{display:block;text-align:center;line-height:64px;font-size:30px;background:#282828}
+.side-liked{display:block;text-align:center;line-height:64px;font-size:32px;color:#fff;
+ background:-webkit-linear-gradient(135deg,#450af5,#c4efd9);background:linear-gradient(135deg,#450af5,#8e8ee5)}
+.side-main{float:left;margin-left:16px;width:272px}
+.side-name{display:block;font-size:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-main small{display:block;font-size:20px;color:#A7A7A7;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-empty{font-size:23px;line-height:1.5;color:#A7A7A7;padding:18px 10px}
+.side-connect{margin-top:18px;background:#1DB954;color:#000;font-weight:bold;text-align:center;
+ border-radius:999px;padding:18px 10px;font-size:25px}
+.side-connect.focused{outline:6px solid #fff;box-shadow:0 0 0 4px #FFD166;transform:scale(1.03)}
+.main-col{margin-left:478px}
+.main-col .greet,.main-col .greet-sub{margin-left:36px}
+.main-col .shelf-title{margin-left:36px}
+.main-col .row{padding-left:36px;padding-right:36px}
+.main-col .connectrow{margin:0 36px}
+.main-col .connectcard{width:430px;min-height:320px}
+.main-col .cc-t{font-size:36px}
+.main-col .welcome-bottom{margin:24px 36px 8px}
+.main-col .welcome-bottom .logpanel{width:760px}
+.main-col .welcome-bottom .welcome-skip{width:520px}
+.main-col .logpanel{margin-left:36px;margin-right:36px}
+.main-col .notice,.main-col .loading{margin-left:36px;margin-right:36px}
+.artist-cover{border-radius:50%}
+.artist-cover img{border-radius:50%}
+.artist-card{text-align:center}
+.chart-grid{margin:0 36px;overflow:hidden}
+.chart-row{float:left;width:660px;overflow:hidden;padding:12px 16px;border-radius:14px;margin:0 18px 8px 0}
+.chart-row.focused{background:#E5E1E6;color:#1B1B1F;outline:5px solid #fff;box-shadow:0 0 0 3px #1DB954}
+.chart-row.focused small{color:#444}
+.chart-num{float:left;width:52px;font-size:34px;font-weight:bold;line-height:72px;text-align:center;color:#FFD166}
+.chart-row .tmain{width:470px}
