@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.7.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.7.1 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -781,9 +781,9 @@
   function extCatalog() {
     var e = ext(), s = sp();
     return [
-      { id: 'spotify', name: 'Spotify — Cafezeira Pro', author: 'cafezl', version: 'v1.0', on: e.spotify,
-        desc: 'Suas playlists, curtidas e mais ouvidas do Spotify na TV. Login pelo celular com QR, sem digitar senha aqui. A reprodução busca a mesma música no YouTube (sem DRM).',
-        tags: '<span>#spotify</span><span>#playlists</span><span>#biblioteca</span>',
+      { id: 'spotify', name: 'Cafezeira Spotify Pro', author: 'cafezl', version: 'v2.0', on: e.spotify,
+        desc: 'Extensão própria do Cafezeira: playlists, curtidas, mais ouvidas, recentes, álbuns e artistas do seu Spotify na TV, sincronizando sozinha. Login pelo celular com QR/link, sem digitar senha aqui, desconectar apaga tudo. Toca pelo equivalente no YouTube em até 320 kbps, sem DRM.',
+        tags: '<span>#cafezeira</span><span>#spotify</span><span>#sync</span><span>#320kbps</span>',
         extra: spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado' },
       { id: 'yt', name: 'YouTube Music equivalente', author: 'cafezl', version: 'v1.0', on: e.yt,
         desc: 'Toca o áudio equivalente do YouTube/YT Music via instâncias públicas Piped/Invidious, sem login e sem DRM. Se uma instância cair, tenta a próxima.',
@@ -1205,8 +1205,8 @@
       '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela da TV à noite enquanto a música continua. Aperte qualquer tecla do controle para acordar.</div></div>' +
       '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
       (spConnected()
-        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.7.0' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
-        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.7.0 · login pelo celular com QR</div></div>') +
+        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.7.1' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
+        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.7.1 · login pelo celular com QR</div></div>') +
       '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
       '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
@@ -1219,7 +1219,7 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.7.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v0.7.1 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +

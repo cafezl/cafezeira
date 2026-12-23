@@ -7,7 +7,7 @@
 **Spotify por QR · 320 kbps · SnapTube · Temas · Rádio · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.7.0-000000?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.7.1-000000?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
@@ -67,14 +67,14 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.7.0.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.7.1.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.7.0.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.7.1.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote
