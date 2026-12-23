@@ -212,3 +212,10 @@ body.theme-cafezitos .shortcut.focused,body.theme-cafezitos .ext-search.focused,
 body.theme-cafezitos .ext-action{background:rgba(255,209,102,.16);color:#FFD166}
 body.theme-cafezitos .ext-btn{background:#c9930a}
 body.theme-cafezitos .badge-community{background:#c9930a;color:#061638}
+
+/* Foco grande e claro p/ controle da TV (v0.7.2) */
+.foc{transition:transform .12s ease,background .12s ease,outline-color .12s ease}
+.card.focused,.themecard.focused,.shortcut.focused{transform:scale(1.06);outline:7px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954,0 18px 50px rgba(0,0,0,.65);z-index:5;position:relative}
+.tab.focused,.key.focused,.srow.focused,.trow.focused,.setrow.focused,.mode.focused,.tool.focused,.seg.focused,.ext-search.focused,.ext-how.focused,.ext-action.focused{transform:scale(1.045);outline:6px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954,0 14px 40px rgba(0,0,0,.6);font-weight:800;z-index:5;position:relative}
+.tbtn.focused,.toggle.focused,.ext-btn.focused,#mini-btn.focused{transform:scale(1.14);outline:7px solid #FFFFFF!important;box-shadow:0 0 0 4px #1DB954}
+body.theme-cafezitos .card.focused,body.theme-cafezitos .themecard.focused{box-shadow:0 0 0 4px #FFD166,0 18px 50px rgba(0,0,0,.65)}
