@@ -1,16 +1,16 @@
 {
-  "version": "0.26.0",
+  "version": "0.27.0",
   "released": "2026-12-23",
-  "notes": "Igual as fotos do Spotify: Sua Biblioteca a esquerda, Tudo/Musicas/Podcasts/Audiolivros, Suas musicas estao com saudade, Albuns com as musicas que voce adora, Recentes e painel da direita Tocando agora com previa da letra, videoclipes relacionados e sobre o artista. Tocando agora com Letras roxa, Fila (Tocando agora + Proximas) e Connect (esta TV + espelhar celular/PC). Atualiza pelo botao, sem CMD.",
+  "notes": "IMPORTANTE: som corrigido. As fontes antigas estavam mortas e o app esperava uma por uma. Agora corrida entre varias fontes vivas, AAC sempre (nunca Opus mudo), Canvas so depois do som tocar, troca de fonte sozinho e pula se nada tocar. Playlists com contador real X de Y e erro do Spotify claro no Registro. Atualiza pelo botao, sem CMD.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
   "codeUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js",
   "cssUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css",
-  "codeSha256": "cf1cf385a06e57dca6e61cbde1666b2aec4b569c2d084464c5b12d62731516a4",
+  "codeSha256": "44ec425a0e32521428b8a184e96f00ee3baf04d84f1b8bbeff34f0f8ce95c6f4",
   "cssSha256": "ccdd1691b4eb75a094a7b9f415a8b59cf20a828fb893cc39287a7260164ac2f0",
   "requiresWgt": false,
   "wgtUrl": "https://cafezl.github.io/cafezeira/download.html",
-  "wgtFile": "Cafezeira-Tizen-v0.26.0.wgt",
-  "wgtSha256": "d40d33b4d071cfcae121c71b7386f064506b44731469266b41af075926290fdc",
+  "wgtFile": "Cafezeira-Tizen-v0.27.0.wgt",
+  "wgtSha256": "c931544cc90c45a2179a6755b5095ee5710a136b01e9b6b9453449d1cd8bd1ca",
   "minBaseVersion": "0.7.3"
 }

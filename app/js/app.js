@@ -1,4 +1,16 @@
-/* Cafezeira Tizen v0.26.0
+/* Cafezeira Tizen v0.27.0
+   v0.27.0: SOM - fontes testadas de verdade em 2026-12-23: as 3
+   Piped antigas estavam MORTAS (521/410/SSL) e a busca tentava uma
+   por uma com timeout de 20s = minutos de silencio. Agora CORRIDA
+   paralela entre muitas fontes (Invidious viva primeiro, Piped viva,
+   Innertube direto da TV, lista dinamica), timeout curto, host morto
+   fica de castigo 10min, AAC/m4a ONLY (Opus nunca), Canvas so liga
+   DEPOIS do audio avancar (video+audio juntos travavam a TV 2017),
+   watchdog 3s troca de fonte excluindo a que falhou e pula p/ proxima
+   se nada tocar - nunca som vazio parado. Playlists: contador real
+   (X de Y), erro Spotify exato no Registro, playlist YouTube mostra
+   parcial honesto (instancia corta em ~200) e tenta Innertube c/
+   continuacao p/ puxar 2000+ inteira.
    v0.26.0: igual as fotos do Spotify que o Uriel mandou: Sua
    Biblioteca a esquerda (+ Criar, Playlists/Artistas/Albuns,
    Recentes, curtidas/playlists/artistas/albuns), centro com
@@ -164,7 +176,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.26.0';
+  var APP_VERSION = '0.27.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -173,7 +185,7 @@
     ['#357a7a','#6b7a32'],['#357a6b','#5c7a3d'],['#4a7a4a','#8f5a4e']];
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return v === undefined ? null : false; } }
   /* Registro (log) visivel: o que esta acontecendo, sem segredo.
      Nunca grava senha, token, codigo de autorizacao nem Client ID. */
   function logList() { return store('cafezeira_log') || []; }
@@ -252,6 +264,12 @@
   function xhr(url, ok, fail) { xhr2('GET', url, null, null, function (d) { ok(d); }, function () { fail(); }); }
   function xhrFast(url, ms, ok, fail) { var done=false; var t=setTimeout(function(){ if(!done){done=true; fail();} }, ms);
     xhr2('GET', url, null, null, function(d){ if(!done){done=true; clearTimeout(t); ok(d);} }, function(){ if(!done){done=true; clearTimeout(t); fail();} }); }
+  function xhrT(method, url, headers, body, ms, ok, fail) {
+    var done = false;
+    var t = setTimeout(function () { if (!done) { done = true; fail(0, null, ''); } }, ms);
+    xhr2(method, url, headers, body, function (d, st, tx) { if (!done) { done = true; clearTimeout(t); ok(d, st, tx); } },
+      function (st, d, tx) { if (!done) { done = true; clearTimeout(t); fail(st, d, tx); } });
+  }
   function form(obj) { var p = [], k; for (k in obj) if (obj.hasOwnProperty(k)) p.push(encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])); return p.join('&'); }
 
   /* ---------- radio ---------- */
@@ -562,9 +580,10 @@
     if (typeof d.error === 'string') return d.error;
     return '';
   }
+  var lastSpError = '';
   function spIsBlock(status, d) {
     if (status !== 403) return false;
-    return /premium|developer|not registered|allowlist|registered in|quota|forbidden/i.test(spErrText(d));
+    return /premium|developer|not registered|allowlist|registered in|quota|forbidden|subscription/i.test(spErrText(d));
   }
   function spMarkBlocked() {
     if (!spBlocked()) logEvent('erro', 'Spotify bloqueado sem Premium do dono do app · modo sem API');
@@ -590,6 +609,7 @@
       xhr2(method, 'https://api.spotify.com/v1' + path, bodyObj ? { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' } : { Authorization: 'Bearer ' + tok }, bodyObj ? JSON.stringify(bodyObj) : null,
         function (d) { spClearBlocked(); ok(d); },
         function (status, data) {
+          lastSpError = status + (spErrText(data) ? ': ' + spErrText(data) : '');
           if (spIsBlock(status, data)) spMarkBlocked();
           if (status === 401) { spSave({ access: null, expires: 0 }); spToken(function (t2) {
             if (!t2) { fail(401, data); return; }
@@ -779,7 +799,17 @@
     var c = store('cafezeira_spcache') || {}, k;
     var keys = { playlists: 1, liked: 1, top: 1, recent: 1, albums: 1, artists: 1, topArtists: 1 };
     for (k in patch) if (patch.hasOwnProperty(k)) c[k] = keys[k] ? spCacheCompactList(patch[k]) : patch[k];
-    store('cafezeira_spcache', c);
+    if (!store('cafezeira_spcache', c)) {
+      /* Armazenamento da TV cheio: curtidas/playlists ficam, o resto
+         encolhe - e o Registro diz, em vez de sumir em silencio. */
+      logEvent('erro', 'Armazenamento cheio salvando biblioteca · encolhendo cache p/ caber curtidas/playlists');
+      c.topArtists = (c.topArtists || []).slice(0, 20); c.albums = (c.albums || []).slice(0, 100);
+      c.top = (c.top || []).slice(0, 50); c.recent = (c.recent || []).slice(0, 30);
+      if (!store('cafezeira_spcache', c)) {
+        c.artists = (c.artists || []).slice(0, 200);
+        if (!store('cafezeira_spcache', c)) logEvent('erro', 'Nao coube salvar a biblioteca nesta TV (armazenamento cheio)');
+      }
+    }
     return spCache();
   }
   function syncBadge(txt) { var el = document.getElementById('syncbadge'); if (el) el.textContent = txt || ''; }
@@ -824,10 +854,15 @@
         var got = d.items || [];
         total = d.total || total;
         items = items.concat(got);
+        if (total && items.length % 500 < 50 && items.length < total)
+          logEvent('sync', 'Puxando ' + path + ': ' + items.length + ' de ' + total + '…');
         if (got.length && items.length < max && (d.next || items.length < total))
           next(offset + got.length);
         else ok(items, null, total);
-      }, function (st) { ok(items.length ? items : null, st, total); });
+      }, function (st) {
+        if (items.length) logEvent('erro', 'Puxada parcial ' + path + ': ' + items.length + ' de ' + (total || '?') + ' · erro ' + (lastSpError || st));
+        ok(items.length ? items : null, st, total);
+      });
     }
     next(0);
   }
@@ -843,12 +878,12 @@
       patch.lastSync = Date.now();
       var c = spCacheSave(patch);
       var changed = sigOf(c) !== before;
-      if (!spBlocked() && scopeError && hadError >= 5 && !Object.keys(patch).length) spMarkBlocked();
+      if (!spBlocked() && scopeError && hadError >= 3 && !patch.playlists && !patch.liked) spMarkBlocked();
       logEvent(spBlocked() ? 'erro' : 'sync', spBlocked() ? 'Sincronização bloqueada sem Premium' :
-        scopeError ? 'Sincronização com erro de permissão · reconectar pelo QR' :
-        'Biblioteca sincronizada · ' + ((patch.playlists || []).length) + ' playlists, ' +
-        ((patch.liked || []).length) + ' curtidas, ' + ((patch.artists || []).length) + ' artistas seguidos, ' +
-        ((patch.albums || []).length) + ' álbuns');
+        scopeError ? 'Spotify recusou (' + lastSpError + ') · sem Premium do dono ou reconectar pelo QR' :
+        'Biblioteca sincronizada · ' + ((patch.playlists || []).length) + (patch.playlistsTotal ? ' de ' + patch.playlistsTotal : '') + ' playlists, ' +
+        ((patch.liked || []).length) + (patch.likedTotal ? ' de ' + patch.likedTotal : '') + ' curtidas, ' + ((patch.artists || []).length) + ' artistas seguidos, ' +
+        ((patch.albums || []).length) + ' álbuns' + (hadError ? ' · ' + hadError + ' erro(s): ' + lastSpError : ''));
       syncBadge(spBlocked() ? 'Spotify bloqueado sem Premium · modo sem API' :
         scopeError ? 'Spotify: reconecte p/ novas permissões' :
         'Spotify sincronizado ' + lastSyncStr());
@@ -1002,19 +1037,49 @@
      Sem DRM e sem login: busca a mesma musica via Piped/Invidious
      (instancias publicas) e toca o audio (m4a). Pode falhar se a
      instancia cair ou o YouTube bloquear - tentamos a proxima. */
-  var PIPED = ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.yt'];
+  /* Fontes TESTADAS de verdade em 2026-12-23 (curl + ffprobe):
+     - yt.chocolatemoo53.com (Invidious): busca 200, AAC itag140
+       128k com som real, CORS *, local=true proxia o stream.
+     - api.piped.private.coffee (Piped): busca 200, streams 500,
+       playlist sem faixas. Serve p/ busca.
+     - pipedapi.kavin.rocks 521, adminforge 410, api.piped.yt SSL,
+       syncpundit/garuda/reallyaweso/ducks mortos ou 500.
+     - inv.nadeko 403, nerdvpn 401, tiekoetter 403.
+     Por isso: CORRIDA paralela, timeout curto, host que falhar fica
+     de castigo 10 min. Nada de tentar um por um por minutos. */
+  var PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks',
+    'https://pipedapi.adminforge.de', 'https://api.piped.yt',
+    'https://pipedapi.syncpundit.io', 'https://piped-api.garudalinux.org',
+    'https://pipedapi.reallyaweso.me', 'https://pipedapi.ducks.party'];
+  var INV_FIXED = ['https://yt.chocolatemoo53.com', 'https://inv.nadeko.net',
+    'https://invidious.nerdvpn.de', 'https://invidious.tiekoetter.com', 'https://yewtu.be'];
+  var hostBadUntil = {};
+  function hostOk(h) { return !hostBadUntil[h] || hostBadUntil[h] < Date.now(); }
+  function hostBad(h) { hostBadUntil[h] = Date.now() + 600000; }
   var invInstances = null;
   function invList(cb) {
     if (invInstances) { cb(invInstances); return; }
-    xhr('https://api.invidious.io/instances.json', function (list) {
-      var out = [], i;
-      for (i = 0; i < list.length; i++) {
+    xhrT('GET', 'https://api.invidious.io/instances.json', null, null, 5000, function (list) {
+      var out = INV_FIXED.slice(), i;
+      for (i = 0; list && i < list.length; i++) {
         var v = list[i][1];
-        if (v && v.type === 'https' && v.api && v.cors && v.uri) out.push(v.uri);
+        if (v && v.type === 'https' && v.api && v.cors && v.uri && out.indexOf(v.uri) < 0) out.push(v.uri);
       }
-      if (!out.length) out = ['https://yt.chocolatemoo53.com'];
       invInstances = out; cb(out);
-    }, function () { invInstances = ['https://yt.chocolatemoo53.com']; cb(invInstances); });
+    }, function () { invInstances = INV_FIXED.slice(); cb(invInstances); });
+  }
+  /* Corrida: dispara tudo junto, primeiro resultado bom ganha. */
+  function race(tasks, cb) {
+    if (!tasks.length) { cb(null); return; }
+    var done = false, left = tasks.length;
+    function fin(r) {
+      if (done) return;
+      if (r) { done = true; cb(r); return; }
+      if (--left <= 0) { done = true; cb(null); }
+    }
+    for (var i = 0; i < tasks.length; i++) {
+      (function (t) { try { t(fin); } catch (e) { fin(null); } })(tasks[i]);
+    }
   }
   function scoreCand(cand, item) {
     var score = 0, t = norm(cand.title), name = norm(item.name), artist = norm(item.artist || item.sub);
@@ -1035,127 +1100,202 @@
     for (i = 0; i < cands.length; i++) { s = scoreCand(cands[i], item); if (s > bs) { bs = s; best = cands[i]; } }
     return best;
   }
+  /* Innertube direto da TV (IP residencial; config.xml tem access
+     origin=*). Se o YouTube barrar, as outras fontes da corrida
+     cobrem - nenhuma fonte sozinha segura o play. */
+  function innertube(path, body, ms, ok, fail) {
+    xhrT('POST', 'https://www.youtube.com/youtubei/v1/' + path + '?prettyPrint=false',
+      { 'Content-Type': 'application/json' }, JSON.stringify(body), ms, ok, fail);
+  }
+  function itContext(client) {
+    var clients = {
+      ANDROID_VR: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', hl: 'pt', gl: 'BR' },
+      IOS: { clientName: 'IOS', clientVersion: '19.09.3', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '17.5.1.21F90', hl: 'pt', gl: 'BR' },
+      WEB: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'pt', gl: 'BR' }
+    };
+    return { context: { client: clients[client] || clients.WEB } };
+  }
+  function walkFind(o, key, out, depth) {
+    if (!o || typeof o !== 'object' || depth > 14 || out.length > 4000) return;
+    if (o[key]) out.push(o[key]);
+    for (var k in o) if (o.hasOwnProperty(k)) walkFind(o[k], key, out, depth + 1);
+  }
   function ytSearchAll(query, cb) {
-    /* Piped primeiro (stream costuma vir via proxy), Invidious depois */
-    var pi = 0;
-    function tryPiped() {
-      if (pi >= PIPED.length) { tryInv(); return; }
-      var base = PIPED[pi++];
-      xhr(base + '/search?q=' + encodeURIComponent(query) + '&filter=music_songs', function (d) {
-        var items = (d && d.items) || [], cands = [], i, m;
-        for (i = 0; i < items.length; i++) {
-          m = /[?&]v=([\w-]{11})/.exec(items[i].url || '');
-          if (m) cands.push({ videoId: m[1], title: items[i].title, author: items[i].uploaderName || '', duration: items[i].duration || 0, img: items[i].thumbnail || '', src: 'piped', base: base });
-        }
-        if (cands.length) cb(cands); else tryPiped();
-      }, tryPiped);
+    var tasks = [], i;
+    function invTask(base) {
+      return function (fin) {
+        if (!hostOk(base)) { fin(null); return; }
+        xhrT('GET', base + '/api/v1/search?q=' + encodeURIComponent(query) + '&type=video&region=BR',
+          null, null, 7000, function (list) {
+            var cands = [], j;
+            for (j = 0; j < (list || []).length; j++) if (list[j].type === 'video' && !list[j].liveNow)
+              cands.push({ videoId: list[j].videoId, title: list[j].title, author: list[j].author || '',
+                duration: list[j].lengthSeconds || 0,
+                img: list[j].videoThumbnails && list[j].videoThumbnails.length ? list[j].videoThumbnails[0].url : '',
+                src: 'invidious', base: base });
+            if (cands.length) fin(cands); else { hostBad(base); fin(null); }
+          }, function () { hostBad(base); fin(null); });
+      };
     }
-    function tryInv() {
-      invList(function (insts) {
-        var ii = 0;
-        function next() {
-          if (ii >= insts.length) { cb([]); return; }
-          var base = insts[ii++];
-          xhr(base + '/api/v1/search?q=' + encodeURIComponent(query) + '&type=video&region=BR', function (list) {
-            var cands = [], i;
-            for (i = 0; i < (list || []).length; i++) if (list[i].type === 'video' && !list[i].liveNow)
-              cands.push({ videoId: list[i].videoId, title: list[i].title, author: list[i].author || '', duration: list[i].lengthSeconds || 0,
-                img: list[i].videoThumbnails && list[i].videoThumbnails.length ? list[i].videoThumbnails[0].url : '', src: 'invidious', base: base });
-            if (cands.length) cb(cands); else next();
-          }, next);
-        }
-        next();
-      });
+    function pipedTask(base) {
+      return function (fin) {
+        if (!hostOk(base)) { fin(null); return; }
+        xhrT('GET', base + '/search?q=' + encodeURIComponent(query) + '&filter=music_songs',
+          null, null, 7000, function (d) {
+            var items = (d && d.items) || [], cands = [], j, m;
+            for (j = 0; j < items.length; j++) {
+              m = /[?&]v=([\w-]{11})/.exec(items[j].url || '');
+              if (m) cands.push({ videoId: m[1], title: items[j].title, author: items[j].uploaderName || '',
+                duration: items[j].duration || 0, img: items[j].thumbnail || '', src: 'piped', base: base });
+            }
+            if (cands.length) fin(cands); else { hostBad(base); fin(null); }
+          }, function () { hostBad(base); fin(null); });
+      };
     }
-    tryPiped();
+    tasks.push(invTask(INV_FIXED[0]));
+    tasks.push(pipedTask(PIPED[0]));
+    tasks.push(function (fin) { /* Innertube search */
+      var body = itContext('WEB'); body.query = query;
+      innertube('search', body, 7000, function (d) {
+        var vids = [], cands = [], j, v, title, dur;
+        walkFind(d, 'videoRenderer', vids, 0);
+        for (j = 0; j < vids.length; j++) {
+          v = vids[j]; if (!v.videoId) continue;
+          title = v.title && v.title.runs && v.title.runs[0] ? v.title.runs[0].text : '';
+          dur = 0;
+          if (v.lengthText && v.lengthText.simpleText) {
+            var pp = v.lengthText.simpleText.split(':'), pi;
+            for (pi = 0; pi < pp.length; pi++) dur = dur * 60 + (parseInt(pp[pi], 10) || 0);
+          }
+          cands.push({ videoId: v.videoId, title: title,
+            author: v.ownerText && v.ownerText.runs && v.ownerText.runs[0] ? v.ownerText.runs[0].text : '',
+            duration: dur, img: 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg',
+            src: 'innertube', base: 'innertube' });
+        }
+        fin(cands.length ? cands : null);
+      }, function () { fin(null); });
+    });
+    for (i = 1; i < PIPED.length; i++) tasks.push(pipedTask(PIPED[i]));
+    for (i = 1; i < INV_FIXED.length; i++) tasks.push(invTask(INV_FIXED[i]));
+    race(tasks, function (cands) { cb(cands || []); });
   }
   function ytSearch(query, item, cb) {
     ytSearchAll(query, function (cands) { cb(pickBest(cands, item)); });
   }
-  function ytStream(cand, cb) {
-    /* Ate 320 kbps quando a fonte permite: escolhe o melhor audio/mp4
-       abaixo do teto; se todos passarem do teto, pega o menor acima. */
-    function pick(list, get) {
-      /* SOM VAZIO na TV 2017: Opus/WebM de ~192k o canPlayType diz
-         que toca, mas sai mudo. AAC/m4a SEMPRE ganha do Opus, mesmo
-         com bitrate menor; Opus so se nao houver AAC nenhum. */
-      var cap = prefs().quality * 1000, best = null, over = null, bestOpus = null, i, it;
-      for (i = 0; i < list.length; i++) {
-        it = get(list[i]); if (!it) continue;
-        if (it.opus) { if (!bestOpus || it.bitrate > bestOpus.bitrate) bestOpus = it; continue; }
-        if (it.bitrate <= cap && (!best || it.bitrate > best.bitrate)) best = it;
-        if (it.bitrate > cap && (!over || it.bitrate < over.bitrate)) over = it;
-      }
-      return best || over || bestOpus;
+  /* AAC/m4a ONLY. Opus/WebM nesta TV sai mudo - nunca entra. */
+  function pickAac(list, get) {
+    var cap = prefs().quality * 1000, best = null, over = null, i, it;
+    for (i = 0; i < list.length; i++) {
+      it = get(list[i]); if (!it || !it.url) continue;
+      if (it.bitrate <= cap && (!best || it.bitrate > best.bitrate)) best = it;
+      if (it.bitrate > cap && (!over || it.bitrate < over.bitrate)) over = it;
     }
-    function pickVideo(list, get) {
-      var best = null, i, it;
-      for (i = 0; i < list.length; i++) { it = get(list[i]); if (!it) continue;
-        if (it.height && it.height <= 720 && (!best || it.height > best.height)) best = it; }
-      return best ? best.url : '';
-    }
-    if (cand.src === 'piped') {
-      xhr(cand.base + '/streams/' + cand.videoId, function (d) {
-        var a = pick((d && d.audioStreams) || [], function (st) {
-          var mt = st.mimeType || '';
-          var ok = mt.indexOf('audio/mp4') === 0 || st.format === 'M4A' ||
-            ((mt.indexOf('audio/webm') === 0 || mt.indexOf('audio/ogg') === 0 || /OPUS/i.test(st.format || '')) && canOpus());
-          return st.url && ok ? { url: st.url, bitrate: st.bitrate || 0, opus: !(mt.indexOf('audio/mp4') === 0 || st.format === 'M4A') } : null;
+    return best || over;
+  }
+  function pickVideo(list, get) {
+    var best = null, i, it;
+    for (i = 0; i < list.length; i++) { it = get(list[i]); if (!it) continue;
+      if (it.height && it.height <= 480 && (!best || it.height > best.height)) best = it; }
+    return best ? best.url : '';
+  }
+  function streamInv(base, videoId, local, fin, exclude) {
+    if (!hostOk(base) || (exclude && exclude[base + (local ? '|local' : '|direct')])) { fin(null); return; }
+    xhrT('GET', base + '/api/v1/videos/' + videoId + '?region=BR' + (local ? '&local=true' : ''),
+      null, null, 8000, function (d) {
+        var a = pickAac((d && d.adaptiveFormats) || [], function (f) {
+          return f.url && (f.type || '').indexOf('audio/mp4') === 0 ?
+            { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0 } : null;
         });
-        if (a) a.videoUrl = pickVideo((d && d.videoStreams) || [], function (st) {
+        if (!a) { /* ultimo recurso: mp4 progressivo (audio+video) */
+          a = pickAac((d && d.formatStreams) || [], function (f) {
+            return f.url && (f.type || '').indexOf('video/mp4') === 0 ?
+              { url: f.url, bitrate: 96000, progressive: true } : null;
+          });
+        }
+        if (a) {
+          a.videoUrl = pickVideo((d && d.adaptiveFormats) || [], function (f) {
+            var m = /(\d+)x(\d+)/.exec(f.resolution || f.size || '');
+            return f.url && (f.type || '').indexOf('video/mp4') === 0 && (f.type || '').indexOf('avc1') >= 0 ?
+              { url: f.url, height: m ? +m[2] : 0 } : null;
+          });
+          a.host = base + (local ? '|local' : '|direct'); a.source = 'invidious' + (local ? ' (proxy)' : '');
+        } else hostBad(base);
+        fin(a || null);
+      }, function () { hostBad(base); fin(null); });
+  }
+  function streamPiped(base, videoId, fin, exclude) {
+    if (!hostOk(base) || (exclude && exclude[base])) { fin(null); return; }
+    xhrT('GET', base + '/streams/' + videoId, null, null, 8000, function (d) {
+      var a = pickAac((d && d.audioStreams) || [], function (st) {
+        var mt = st.mimeType || '';
+        return st.url && (mt.indexOf('audio/mp4') === 0 || st.format === 'M4A') ?
+          { url: st.url, bitrate: st.bitrate || 0 } : null;
+      });
+      if (a) {
+        a.videoUrl = pickVideo((d && d.videoStreams) || [], function (st) {
           var h = parseInt(st.quality, 10) || st.height || 0;
-          return st.url && st.videoOnly !== false ? { url: st.url, height: h } : null;
+          return st.url && st.videoOnly !== false && /mp4/i.test(st.mimeType || st.format || '') ?
+            { url: st.url, height: h } : null;
         });
-        cb(a);
-      }, function () { cb(null); });
-    } else {
-      xhr(cand.base + '/api/v1/videos/' + cand.videoId + '?region=BR', function (d) {
-        var a = pick((d && d.adaptiveFormats) || [], function (f) {
-          var tp = f.type || '';
-          var ok = tp.indexOf('audio/mp4') === 0 ||
-            ((tp.indexOf('audio/webm') === 0 || tp.indexOf('audio/ogg') === 0) && canOpus());
-          return f.url && ok ? { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0, opus: tp.indexOf('audio/mp4') !== 0 } : null;
-        });
-        if (a) a.videoUrl = pickVideo((d && d.adaptiveFormats) || [], function (f) {
-          var m = /(\d+)x(\d+)/.exec(f.resolution || f.size || '');
-          return f.url && (f.type || '').indexOf('video/mp4') === 0 ?
-            { url: f.url, height: m ? +m[2] : 0 } : null;
-        });
-        cb(a);
-      }, function () { cb(null); });
-    }
+        a.host = base; a.source = 'piped';
+      } else hostBad(base);
+      fin(a || null);
+    }, function () { hostBad(base); fin(null); });
   }
-  var opusOk = null;
-  function canOpus() {
-    if (opusOk !== null) return opusOk;
-    try {
-      var a = document.createElement('audio');
-      opusOk = !!(a.canPlayType('audio/webm; codecs="opus"') || a.canPlayType('audio/ogg; codecs="opus"'));
-    } catch (e) { opusOk = false; }
-    return opusOk;
+  function streamInnertube(client, videoId, fin, exclude) {
+    var key = 'innertube|' + client;
+    if (exclude && exclude[key]) { fin(null); return; }
+    var body = itContext(client); body.videoId = videoId;
+    body.playbackContext = { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } };
+    body.contentCheckOk = true; body.racyCheckOk = true;
+    innertube('player', body, 8000, function (d) {
+      var fmts = (d && d.streamingData && d.streamingData.adaptiveFormats) || [];
+      var a = pickAac(fmts, function (f) {
+        return f.url && (f.mimeType || '').indexOf('audio/mp4') === 0 ?
+          { url: f.url, bitrate: f.bitrate || f.averageBitrate || 0 } : null;
+      });
+      if (a) { a.host = key; a.source = 'youtube direto'; a.videoUrl = ''; }
+      fin(a || null);
+    }, function () { fin(null); });
   }
-  /* Qualidade maxima: testa os melhores candidatos e fica com o maior
-     bitrate real. 320 so se a fonte entregar; YouTube costuma dar
-     ~128-160 kbps, entao 139 nao e teto do app, e daquela fonte. */
-  function ytStreamBest(cands, item, cb) {
+  /* Stream por videoId: corrida entre TODAS as fontes vivas. */
+  function ytStreamById(videoId, exclude, cb) {
+    var tasks = [], i;
+    tasks.push(function (fin) { streamInv(INV_FIXED[0], videoId, true, fin, exclude); });
+    tasks.push(function (fin) { streamInnertube('ANDROID_VR', videoId, fin, exclude); });
+    tasks.push(function (fin) { streamInv(INV_FIXED[0], videoId, false, fin, exclude); });
+    tasks.push(function (fin) { streamInnertube('IOS', videoId, fin, exclude); });
+    for (i = 0; i < PIPED.length; i++) (function (b) {
+      tasks.push(function (fin) { streamPiped(b, videoId, fin, exclude); });
+    })(PIPED[i]);
+    for (i = 1; i < INV_FIXED.length; i++) (function (b) {
+      tasks.push(function (fin) { streamInv(b, videoId, true, fin, exclude); });
+    })(INV_FIXED[i]);
+    race(tasks, cb);
+  }
+  function ytStream(cand, cb) {
+    ytStreamById(cand.videoId, null, function (st) {
+      if (st) { st.videoId = cand.videoId; st.title = cand.title; }
+      cb(st);
+    });
+  }
+  /* Melhor candidato primeiro; se o stream falhar, proximo candidato
+     na hora - sem testar 3 fontes em sequencia esperando qualidade. */
+  function ytStreamBest(cands, item, cb, exclude) {
     var scored = [], i;
     for (i = 0; i < cands.length; i++) scored.push({ c: cands[i], s: scoreCand(cands[i], item) });
     scored.sort(function (x, y) { return y.s - x.s; });
-    var top = [];
-    for (i = 0; i < scored.length && top.length < 3; i++)
-      if (!top.length || scored[i].s >= scored[0].s - 15) top.push(scored[i].c);
+    var seen = {}, top = [];
+    for (i = 0; i < scored.length && top.length < 5; i++)
+      if (!seen[scored[i].c.videoId]) { seen[scored[i].c.videoId] = 1; top.push(scored[i].c); }
     if (!top.length) { cb(null); return; }
-    var idx = 0, best = null;
+    var idx = 0;
     (function next() {
-      var capNow = prefs().quality * 1000;
-      if (idx >= top.length || (best && !best.opus && best.bitrate >= Math.min(capNow, 256000) && best.bitrate <= capNow)) { cb(best); return; }
+      if (idx >= top.length) { cb(null); return; }
       var cand = top[idx++];
-      ytStream(cand, function (st) {
-        if (st && (!best || (best.opus && !st.opus) ||
-            (!!best.opus === !!st.opus && st.bitrate <= capNow && (best.bitrate > capNow || st.bitrate > best.bitrate)) ||
-            (!!best.opus === !!st.opus && st.bitrate > capNow && best.bitrate > capNow && st.bitrate < best.bitrate)))
-          best = { url: st.url, bitrate: st.bitrate, opus: !!st.opus, videoId: cand.videoId, title: cand.title, source: cand.src, videoUrl: st.videoUrl || '' };
-        next();
+      ytStreamById(cand.videoId, exclude, function (st) {
+        if (st) { st.videoId = cand.videoId; st.title = cand.title; cb(st); }
+        else next();
       });
     })();
   }
@@ -1172,7 +1312,7 @@
         else if (t) tracks.push(t);
       }
       out.push({ kind: 'ytplaylist', ytPlaylistId: pl.ytPlaylistId, name: pl.name, img: pl.img,
-        sub: pl.sub, count: pl.count || tracks.length, tracks: tracks, complete: pl.complete });
+        sub: pl.sub, count: pl.count || tracks.length, total: pl.total || pl.count || tracks.length, tracks: tracks, complete: pl.complete });
     }
     return out;
   }
@@ -1186,7 +1326,7 @@
       for (j = 0; j < rt.length; j++)
         tracks.push([rt[j].videoId, rt[j].name, rt[j].sub || rt[j].artist || '', rt[j].duration || 0]);
       out.push({ ytPlaylistId: pl.ytPlaylistId, name: pl.name, img: pl.img, sub: pl.sub,
-        count: pl.count || tracks.length, complete: pl.complete, tracks: tracks });
+        count: pl.count || tracks.length, total: pl.total || pl.count || tracks.length, complete: pl.complete, tracks: tracks });
     }
     store('cafezeira_yt_playlists', out); homeCache = null;
   }
@@ -1198,30 +1338,129 @@
     return out;
   }
   function ytPlaylistFetch(id, cb) {
-    /* Playlist COMPLETA: pagina ate acabar (3000+ nao para em 200).
-       Piped: /playlists + /nextpage/playlists/{id}?nextpage=token.
-       Invidious: ?continuation=token. Fica com o resultado mais
-       completo entre as instancias; registra progresso no Registro. */
-    var best = null, MAXPAGES = 80;
+    /* Playlist COMPLETA: Innertube direto da TV paginando por
+       continuacao (2000+), Invidious e Piped como reserva. Testado
+       2026-12-23: Invidious viva devolve so ~202 sem continuacao
+       (videoCount diz o total real) e Piped viva devolve 0 faixas -
+       por isso o contador mostra X de Y e parcial e dito, nunca
+       fingido completo. Fica com o resultado mais completo. */
+    var best = null, MAXPAGES = 60, finished = false;
     function finish(pl) {
+      if (finished) return;
       if (pl && (!best || pl.tracks.length > best.tracks.length)) best = pl;
-      cb(best);
+      finished = true; cb(best);
     }
-    function mkPl(name, img, tracks, complete) {
+    function consider(pl, nextFn) {
+      if (pl && pl.tracks.length) {
+        if (!best || pl.tracks.length > best.tracks.length) best = pl;
+        if (pl.complete) { finish(pl); return; }
+      }
+      nextFn();
+    }
+    function mkPl(name, img, tracks, total) {
+      var complete = total ? tracks.length >= total : tracks.length > 202;
       return { kind: 'ytplaylist', ytPlaylistId: id, name: name || 'Playlist do YouTube',
         img: img || (tracks[0] && tracks[0].img) || '',
-        sub: 'Playlist · YouTube · ' + tracks.length + ' músicas' + (complete ? '' : ' (parcial)'),
-        count: tracks.length, tracks: tracks, complete: !!complete };
+        sub: 'Playlist · YouTube · ' + tracks.length + (total && total > tracks.length ? ' de ' + total : '') +
+          ' músicas' + (complete ? '' : ' (parcial: a fonte cortou)'),
+        count: tracks.length, total: total || tracks.length, tracks: tracks, complete: complete };
     }
+    /* 1) Innertube browse + continuacao */
+    (function tryInnertube() {
+      var tracks = [], seen = {}, name = '', pages = 0, seenTok = {};
+      function addFrom(d) {
+        var rends = [], i, v, title, dur, added = 0;
+        walkFind(d, 'playlistVideoRenderer', rends, 0);
+        for (i = 0; i < rends.length; i++) {
+          v = rends[i]; if (!v.videoId || seen[v.videoId]) continue;
+          seen[v.videoId] = 1;
+          title = v.title && v.title.runs && v.title.runs[0] ? v.title.runs[0].text : '';
+          dur = parseInt(v.lengthSeconds, 10) || 0;
+          tracks.push({ kind: 'track', videoId: v.videoId, name: title,
+            sub: v.shortBylineText && v.shortBylineText.runs && v.shortBylineText.runs[0] ?
+              v.shortBylineText.runs[0].text : '',
+            artist: v.shortBylineText && v.shortBylineText.runs && v.shortBylineText.runs[0] ?
+              v.shortBylineText.runs[0].text : '',
+            img: ytThumb(v.videoId), duration: dur * 1000 }); added++;
+        }
+        var titles = []; walkFind(d, 'playlistSidebarPrimaryInfoRenderer', titles, 0);
+        if (titles.length && titles[0].title && titles[0].title.runs && titles[0].title.runs[0])
+          name = titles[0].title.runs[0].text;
+        return added;
+      }
+      function contToken(d) {
+        var items = [], i, tok = '';
+        walkFind(d, 'continuationItemRenderer', items, 0);
+        for (i = 0; i < items.length; i++) {
+          var ep = items[i].continuationEndpoint;
+          if (ep && ep.continuationCommand && ep.continuationCommand.token)
+            tok = ep.continuationCommand.token;
+        }
+        return tok;
+      }
+      function page(body) {
+        pages++;
+        innertube('browse', body, 12000, function (d) {
+          var added = addFrom(d), tok = contToken(d);
+          if (pages % 5 === 0) logEvent('sync', 'Playlist do YouTube: ' + tracks.length + ' músicas puxadas…');
+          if (tok && !seenTok[tok] && pages < MAXPAGES && added) {
+            seenTok[tok] = 1;
+            var b = itContext('WEB'); b.continuation = tok; page(b); return;
+          }
+          consider(tracks.length ? mkPl(name, '', tracks, tok ? tracks.length + 1 : tracks.length) : null, tryInv);
+        }, function () {
+          consider(tracks.length ? mkPl(name, '', tracks, tracks.length + 1) : null, tryInv);
+        });
+      }
+      var body = itContext('WEB'); body.browseId = 'VL' + id; page(body);
+    })();
+    /* 2) Invidious (viva primeiro) com total real */
+    function tryInv() {
+      var ii = 0;
+      (function next() {
+        if (ii >= INV_FIXED.length) { tryPiped(); return; }
+        var base = INV_FIXED[ii++];
+        if (!hostOk(base)) { next(); return; }
+        var tracks = [], name = '', img = '', total = 0, pages = 0, seenTok = {};
+        function addPage(d) {
+          var vids = (d && d.videos) || [], i, added = 0;
+          if (d && d.title) name = d.title;
+          if (d && d.playlistThumbnail) img = d.playlistThumbnail;
+          if (d && d.videoCount) total = d.videoCount;
+          for (i = 0; i < vids.length; i++) if (vids[i].videoId) {
+            tracks.push({ kind: 'track', videoId: vids[i].videoId, name: vids[i].title,
+              sub: vids[i].author || '', artist: vids[i].author || '',
+              img: ytThumb(vids[i].videoId), duration: (vids[i].lengthSeconds || 0) * 1000 }); added++;
+          }
+          return added;
+        }
+        (function page(tok) {
+          if ((pages && !tok) || (tok && seenTok[tok]) || pages >= MAXPAGES) {
+            consider(tracks.length ? mkPl(name, img, tracks, total) : null, next); return;
+          }
+          if (tok) seenTok[tok] = 1;
+          pages++;
+          xhrT('GET', base + '/api/v1/playlists/' + encodeURIComponent(id) + '?region=BR' +
+            (tok ? '&continuation=' + encodeURIComponent(tok) : ''), null, null, 15000, function (d) {
+            var added = addPage(d);
+            if (!added && !(d && d.continuation)) { page(null); return; }
+            page(d && d.continuation);
+          }, function () { hostBad(base); page(null); });
+        })('');
+      })();
+    }
+    /* 3) Piped */
     var pi = 0;
-    (function tryPiped() {
-      if (pi >= PIPED.length) { tryInv(); return; }
+    function tryPiped() {
+      if (pi >= PIPED.length) { finish(best); return; }
       var base = PIPED[pi++];
-      var tracks = [], name = '', img = '', pages = 0, seenTok = {};
+      if (!hostOk(base)) { tryPiped(); return; }
+      var tracks = [], name = '', img = '', total = 0, pages = 0, seenTok = {};
       function addPage(d) {
         var rel = (d && d.relatedStreams) || [], i, mm, added = 0;
         if (d && d.name) name = d.name;
         if (d && d.thumbnailUrl) img = d.thumbnailUrl;
+        if (d && d.videos) total = d.videos;
         for (i = 0; i < rel.length; i++) {
           mm = /[?&]v=([\w-]{11})/.exec(rel[i].url || '');
           if (mm) { tracks.push({ kind: 'track', videoId: mm[1], name: rel[i].title,
@@ -1230,72 +1469,20 @@
         }
         return added;
       }
-      function nextPage(tok, slash) {
+      function nextPage(tok) {
         if (!tok || seenTok[tok] || pages >= MAXPAGES) {
-          if (tracks.length) {
-            var pl = mkPl(name, img, tracks, !tok);
-            if (pl.complete) { finish(pl); return; }
-            if (!best || pl.tracks.length > best.tracks.length) best = pl;
-          }
-          tryPiped(); return;
+          consider(tracks.length ? mkPl(name, img, tracks, total) : null, tryPiped); return;
         }
         seenTok[tok] = 1; pages++;
-        var url = base + '/nextpage/playlists/' + encodeURIComponent(id) + (slash ? '/' : '') +
-          '?nextpage=' + encodeURIComponent(tok);
-        xhr(url, function (d) {
-          var added = addPage(d);
-          if (pages % 5 === 0) logEvent('sync', 'Playlist do YouTube: ' + tracks.length + ' músicas puxadas…');
-          if (!added && !(d && d.nextpage)) { nextPage(null); return; }
-          nextPage(d && d.nextpage, slash);
-        }, function () {
-          if (!slash) nextPage(tok, true);
-          else nextPage(null);
-        });
+        xhrT('GET', base + '/nextpage/playlists/' + encodeURIComponent(id) +
+          '?nextpage=' + encodeURIComponent(tok), null, null, 12000, function (d) {
+          addPage(d); nextPage(d && d.nextpage);
+        }, function () { nextPage(null); });
       }
-      xhr(base + '/playlists/' + encodeURIComponent(id), function (d) {
+      xhrT('GET', base + '/playlists/' + encodeURIComponent(id), null, null, 12000, function (d) {
         if (!addPage(d) && !(d && d.nextpage)) { tryPiped(); return; }
-        nextPage(d && d.nextpage, false);
-      }, tryPiped);
-    })();
-    function tryInv() {
-      invList(function (insts) {
-        var ii = 0;
-        (function next() {
-          if (ii >= insts.length) { cb(best); return; }
-          var base = insts[ii++], tracks = [], name = '', img = '', pages = 0, seenTok = {};
-          function addPage(d) {
-            var vids = (d && d.videos) || [], i, added = 0;
-            if (d && d.title) name = d.title;
-            if (d && d.playlistThumbnail) img = d.playlistThumbnail;
-            for (i = 0; i < vids.length; i++) if (vids[i].videoId) {
-              tracks.push({ kind: 'track', videoId: vids[i].videoId, name: vids[i].title,
-                sub: vids[i].author || '', artist: vids[i].author || '',
-                img: ytThumb(vids[i].videoId), duration: (vids[i].lengthSeconds || 0) * 1000 }); added++;
-            }
-            return added;
-          }
-          function page(tok) {
-            if ((pages && !tok) || (tok && seenTok[tok]) || pages >= MAXPAGES) {
-              if (tracks.length) {
-                var pl = mkPl(name, img, tracks, !tok);
-                if (pl.complete) { finish(pl); return; }
-                if (!best || pl.tracks.length > best.tracks.length) best = pl;
-              }
-              next(); return;
-            }
-            if (tok) seenTok[tok] = 1;
-            pages++;
-            xhr(base + '/api/v1/playlists/' + encodeURIComponent(id) + '?region=BR' +
-              (tok ? '&continuation=' + encodeURIComponent(tok) : ''), function (d) {
-              var added = addPage(d);
-              if (pages % 5 === 0) logEvent('sync', 'Playlist do YouTube: ' + tracks.length + ' músicas puxadas…');
-              if (!added && !(d && d.continuation)) { page(null); return; }
-              page(d && d.continuation);
-            }, function () { page(null); });
-          }
-          page('');
-        })();
-      });
+        nextPage(d && d.nextpage);
+      }, function () { hostBad(base); tryPiped(); });
     }
   }
   function importYtPlaylists(ids, done) {
@@ -1330,7 +1517,7 @@
   function openYtPlaylist(pl) {
     stopPoll(); tab = 'library'; renderTabs();
     if (pl.tracks && pl.tracks.length) {
-      renderTrackList(pl.name, pl.tracks, 'ytpl-' + pl.ytPlaylistId, 'playlist do YouTube · sem anúncio · qualidade máxima da fonte');
+      renderTrackList(pl.name, pl.tracks, 'ytpl-' + pl.ytPlaylistId, pl.sub || 'playlist do YouTube · sem anúncio');
       /* atualiza em segundo plano p/ pegar faixas novas */
       ytPlaylistFetch(pl.ytPlaylistId, function (fresh) {
         if (fresh && fresh.tracks.length) {
@@ -1349,7 +1536,7 @@
         for (i = 0; i < list.length; i++) if (list[i].ytPlaylistId === fresh.ytPlaylistId) { list[i] = fresh; found = true; }
         if (!found) list.unshift(fresh);
         saveYtPlaylists(list);
-        renderTrackList(fresh.name, fresh.tracks, 'ytpl-' + fresh.ytPlaylistId, 'playlist do YouTube · sem anúncio · qualidade máxima da fonte');
+        renderTrackList(fresh.name, fresh.tracks, 'ytpl-' + fresh.ytPlaylistId, pl.sub || 'playlist do YouTube · sem anúncio');
       } else {
         page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="empty">Não consegui puxar essa playlist agora. Tente de novo daqui a pouco.</div>' +
           '<div class="setrow foc" data-act="tab" data-id="library"><div class="t">Voltar à Biblioteca</div></div>';
@@ -1369,7 +1556,7 @@
     var pi = 0;
     (function tryPiped() {
       if (pi >= PIPED.length) { ytPlPopularLoading = false; return; }
-      xhr(PIPED[pi++] + '/search?q=' + encodeURIComponent('top brasil mais tocadas playlist') + '&filter=playlists', function (d) {
+      var pbase = PIPED[pi++]; if (!hostOk(pbase)) { tryPiped(); return; } xhrT('GET', pbase + '/search?q=' + encodeURIComponent('top brasil mais tocadas playlist') + '&filter=playlists', null, null, 7000, function (d) {
         var items = (d && d.items) || [], out = [], i, m;
         for (i = 0; i < items.length && out.length < 12; i++) {
           m = /[?&]list=([A-Za-z0-9_-]{12,64})/.exec(items[i].url || '');
@@ -1386,19 +1573,37 @@
       }, tryPiped);
     })();
   }
-  function resolveTrack(item, cb) {
+  function resolveTrack(item, cb, exclude) {
     var cache = store('cafezeira_ytcache') || {};
-    var query = ((item.artist || item.sub || '') + ' ' + item.name + ' official audio').replace(/\s+/g, ' ');
-    ytSearchAll(query, function (cands) {
-      if (!cands.length) { cb(null); return; }
-      ytStreamBest(cands, item, function (st) {
-        if (!st) { cb(null); return; }
-        if (item.spotifyId) { cache[item.spotifyId] = st.videoId; store('cafezeira_ytcache', cache); }
-        logEvent('player', 'Qualidade máxima da fonte: ' + Math.round(st.bitrate / 1000) + ' kbps' +
-          (st.bitrate < 300000 ? ' (a fonte não entrega 320 nesta faixa)' : ''));
-        cb(st);
+    function done(st) {
+      if (!st) { cb(null); return; }
+      if (item.spotifyId) { cache[item.spotifyId] = st.videoId; store('cafezeira_ytcache', cache); }
+      logEvent('player', 'Fonte: ' + (st.source || 'youtube') + ' · ' + Math.round(st.bitrate / 1000) +
+        ' kbps AAC' + (st.bitrate < 300000 ? ' (a fonte não entrega 320 nesta faixa)' : ''));
+      cb(st);
+    }
+    var cachedId = item.videoId || (item.spotifyId && cache[item.spotifyId]);
+    if (cachedId) {
+      ytStreamById(cachedId, exclude, function (st) {
+        if (st) { st.videoId = cachedId; st.title = item.name; done(st); return; }
+        search();
       });
-    });
+      return;
+    }
+    search();
+    function search() {
+      var query = ((item.artist || item.sub || '') + ' ' + item.name + ' official audio').replace(/\s+/g, ' ');
+      ytSearchAll(query, function (cands) {
+        if (!cands.length) {
+          ytSearchAll(((item.artist || '') + ' ' + item.name).replace(/\s+/g, ' '), function (c2) {
+            if (!c2.length) { cb(null); return; }
+            ytStreamBest(c2, item, done, exclude);
+          });
+          return;
+        }
+        ytStreamBest(cands, item, done, exclude);
+      });
+    }
   }
   function fetchLyrics(item) {
     lyricsText = ''; lyricsLines = [];
@@ -1624,7 +1829,7 @@
       '<div class="side-recents"><span>Recentes</span><span class="side-recents-ico">☰</span></div>';
     if (spConnected() && c.liked && c.liked.length)
       h += '<div class="side-row foc" data-act="side-liked"><span class="side-img side-liked">&#9829;</span>' +
-        '<span class="side-main"><span class="side-name">Músicas Curtidas</span><small>Playlist · ' + c.liked.length + ' músicas</small></span></div>';
+        '<span class="side-main"><span class="side-name">Músicas Curtidas</span><small>Playlist · ' + c.liked.length + (c.likedTotal && c.likedTotal > c.liked.length ? ' de ' + c.likedTotal : '') + ' músicas</small></span></div>';
     var pls = (c.playlists || []).concat(publicPlaylists());
     lists['side-pl'] = pls;
     var shown = Math.min(pls.length, 5);
@@ -3166,27 +3371,59 @@
   }
 
   /* ---------- reproducao ---------- */
-  var playWatch = null;
-  function startAudio(url, it) {
-    audio.muted = false; audio.volume = prefs().volume || 1;
+  var playWatch = null, pendingCanvas = null;
+  function startAudio(url, it, videoUrl, host) {
+    audio.muted = false;
+    var vol = prefs().volume; if (!vol || vol < 0.2) vol = 1;
+    audio.volume = vol;
+    try { audio.preload = 'auto'; } catch (e) {}
+    stopCanvas(); /* video+audio juntos travam a TV 2017: Canvas so depois */
+    pendingCanvas = videoUrl || null;
+    it._host = host || '';
     audio.src = url;
+    try { audio.load(); } catch (e2) {}
     var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {});
     playing = true;
-    if (playWatch) clearTimeout(playWatch);
-    var t0 = audio.currentTime || 0;
-    playWatch = setTimeout(function () {
-      if (current !== it || !playing) return;
-      if ((audio.currentTime || 0) > t0 + 0.5) return; /* tocando de verdade */
-      logEvent('erro', 'Som vazio/sem avancar em ' + it.name + ' · trocando de fonte sozinho');
-      toast('Som vazio · trocando de fonte…');
+    if (playWatch) clearInterval(playWatch);
+    var t0 = audio.currentTime || 0, waited = 0;
+    playWatch = setInterval(function () {
+      if (current !== it || !playing) { clearInterval(playWatch); return; }
+      if ((audio.currentTime || 0) > t0 + 0.5) {
+        clearInterval(playWatch);
+        it._emptyTries = 0;
+        logEvent('player', 'Som tocando: ' + it.name);
+        if (pendingCanvas && !it._noCanvas) startCanvas(pendingCanvas, it);
+        pendingCanvas = null;
+        return;
+      }
+      waited += 500;
+      if (waited < 3000) return;
+      clearInterval(playWatch);
+      stopCanvas(); pendingCanvas = null;
       it._emptyTries = (it._emptyTries || 0) + 1;
-      if (it._emptyTries > 2) { playing = false; logEvent('erro', 'Sem som em ' + it.name + ' apos trocar de fonte'); lyricsText = 'Sem som nesta faixa agora. Aperte ⏭ para a próxima.'; if (tab === 'now') renderNow(); updateMini(); return; }
-      it.url = ''; it._prefetch = null; it.ytCand = null; it.videoId = '';
-      playItem(it, queue, qIdx);
-    }, 4500);
+      it._exclude = it._exclude || {};
+      if (it._host) it._exclude[it._host] = 1;
+      it._noCanvas = true;
+      logEvent('erro', 'Som vazio em ' + it.name + ' (fonte ' + (it._host || '?') + ') · troca ' + it._emptyTries + ' de fonte');
+      if (it._emptyTries > 3) {
+        playing = false;
+        if (queue.length > 1) {
+          toast('Sem som nesta faixa · pulando p/ próxima');
+          logEvent('erro', 'Sem som em ' + it.name + ' apos 3 fontes · pulando p/ proxima da fila');
+          it._emptyTries = 0; it._exclude = null; it._noCanvas = false;
+          step(1); return;
+        }
+        lyricsText = 'Sem som nesta faixa agora (todas as fontes falharam). Aperte ⏭ para a próxima.';
+        if (tab === 'now') renderNow(); updateMini(); return;
+      }
+      toast('Som vazio · trocando de fonte…');
+      it.url = ''; it._prefetch = null;
+      playItem(it, queue, qIdx, true);
+    }, 500);
   }
-  function playItem(it, list, idx) {
+  function playItem(it, list, idx, isRetry) {
     current = it; queue = list || [it]; qIdx = idx || 0; lyricsText = ''; lyricsLines = [];
+    if (!isRetry) { it._emptyTries = 0; it._exclude = null; it._noCanvas = false; }
     var stt = stats(); stt.plays = (stt.plays || 0) + 1; store('cafezeira_stats', stt);
     setBackdrop(it); stopCanvas(); audio.volume = prefs().volume;
     var r = recents().filter(function (x) { return keyOf(x) !== keyOf(it); });
@@ -3197,16 +3434,15 @@
     logEvent('player', 'Tocando: ' + it.name + (it.sub ? ' · ' + it.sub : ''));
     fetchLyrics(it);
     if (it.kind === 'radio' || it.url) {
-      resolving = false; startAudio(it.url, it);
-      if (it.videoUrl) startCanvas(it.videoUrl, it);
+      resolving = false; startAudio(it.url, it, it._noCanvas ? '' : it.videoUrl, 'radio');
       updateMini(); go('now'); prefetchNext(); return;
     }
     if (it._prefetch && it._prefetch.url) {
       var pf = it._prefetch; it._prefetch = null;
       resolving = false; it.videoId = pf.videoId; it.ytTitle = pf.title;
       if (pf.bitrate) it.bitrate = Math.round(pf.bitrate / 1000);
-      startAudio(pf.url, it);
-      startCanvas(pf.videoUrl, it); updateMini(); go('now'); prefetchNext(); return;
+      startAudio(pf.url, it, it._noCanvas ? '' : pf.videoUrl, pf.host);
+      updateMini(); go('now'); prefetchNext(); return;
     }
     if (!ext().yt) {
       resolving = false; playing = false; go('now');
@@ -3225,21 +3461,20 @@
         }
         it.videoId = res.videoId; it.ytTitle = res.title;
         if (res.bitrate) it.bitrate = Math.round(res.bitrate / 1000);
-        startAudio(res.url, it);
-        startCanvas(res.videoUrl, it);
+        startAudio(res.url, it, it._noCanvas ? '' : res.videoUrl, res.host);
         if (tab === 'now') renderNow(); updateMini(); prefetchNext();
-      });
+      }, it._exclude);
     };
-    if (it.ytCand) ytStream(it.ytCand, function (st) {
+    if (it.ytCand && !isRetry) ytStream(it.ytCand, function (st) {
       if (current !== it) return;
-      if (st) { resolving = false; it.ytTitle = it.ytCand.title; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); startAudio(st.url, it); startCanvas(st.videoUrl, it); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
+      if (st) { resolving = false; it.ytTitle = it.ytCand.title; it.videoId = st.videoId; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); startAudio(st.url, it, it._noCanvas ? '' : st.videoUrl, st.host); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
       else startResolve();
     }); else startResolve();
   }
   function prefetchNext() {
     var nxt = queue[qIdx + 1];
     if (!nxt || nxt.url || nxt._prefetch || nxt.kind === 'radio' || !ext().yt) return;
-    if (nxt.ytCand) ytStream(nxt.ytCand, function (st) { if (st) nxt._prefetch = { url: st.url, bitrate: st.bitrate, videoId: nxt.videoId, title: nxt.ytCand.title, videoUrl: st.videoUrl || '' }; });
+    if (nxt.ytCand) ytStream(nxt.ytCand, function (st) { if (st) nxt._prefetch = { url: st.url, bitrate: st.bitrate, videoId: st.videoId || nxt.videoId, title: nxt.ytCand.title, videoUrl: st.videoUrl || '', host: st.host }; });
     else resolveTrack(nxt, function (res) { if (res) nxt._prefetch = res; });
   }
   function seekBy(sec) {
