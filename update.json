@@ -1,11 +1,11 @@
 {
-  "version": "0.14.0",
+  "version": "0.15.0",
   "released": "2026-12-23",
-  "notes": "Interface igual Spotify e feita pra TV/controle, nao PC: Sua Biblioteca a esquerda, Musicas em alta, Artistas populares, Paradas Top Brasil, alvos grandes e foco bem visivel. Registro visivel, avancar/voltar 10s e conectar Spotify direto pelo QR na TV.",
+  "notes": "Referencia Spotify TV: topo Inicio/Buscar/Biblioteca, Sua Biblioteca a esquerda, hero grande, grade com Musicas em alta, Artistas populares, Paradas Top Brasil e browse colorido por genero, letra grande padrao. Feito pra TV/controle, com Registro visivel, avancar/voltar 10s e conectar Spotify direto pelo QR.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "1158cc3eda497e661d1981ac016d2e6383360e5e352021328a51d1e0ff3db86d",
-  "cssSha256": "90e5a194e2dd4d59c54be7db59e4a43279f28694bd33881e26df59b0c32f0137",
+  "codeSha256": "db82dc258951c200c390f6753516fd288eaba9fcf6bb9979ea4b663e6bc0254c",
+  "cssSha256": "22237cd72df6000380e8b26cc6fc0aba2b7e50f1ad791db6ede56f6297e93b47",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

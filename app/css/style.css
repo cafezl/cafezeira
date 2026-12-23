@@ -420,3 +420,20 @@ body.theme-cafezitos .welcome-hero{border-color:rgba(255,209,102,.55)}
 .mode{padding:16px 34px;font-size:27px}
 .foc.focused{outline:7px solid #FFFFFF!important;box-shadow:0 0 0 5px #1DB954,0 18px 50px rgba(0,0,0,.7)!important}
 #page{padding-bottom:170px}
+
+/* v0.15.0 Spotify TV: hero, grade, browse colorido, letra grande */
+.tv-hero{margin:18px 36px 10px;height:320px;border-radius:26px;position:relative;overflow:hidden;
+ border:2px solid rgba(255,255,255,.18);box-shadow:0 22px 54px rgba(0,0,0,.5)}
+.tv-hero-img{position:absolute;right:0;top:0;width:620px;height:320px;object-fit:cover;opacity:.62}
+.tv-hero-txt{position:absolute;left:48px;top:54px;width:760px}
+.tv-hero-t{font-size:64px;font-weight:bold;margin-top:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-hero-s{font-size:29px;color:rgba(255,255,255,.92);margin-top:14px}
+.browse-grid{margin:0 36px;overflow:hidden}
+.browse-tile{float:left;width:300px;height:170px;border-radius:20px;margin:0 20px 20px 0;padding:26px;
+ font-size:36px;font-weight:bold;position:relative;overflow:hidden}
+.browse-tile span{position:relative;z-index:2}
+.browse-tile.focused{outline:7px solid #fff;box-shadow:0 0 0 5px #1DB954;transform:scale(1.04)}
+#np-panel{font-size:36px;line-height:1.6}
+#np-panel.lyric-big{font-size:44px;line-height:1.55}
+#np-panel.lyric-big .lyr.cur{font-size:52px}
+.lyr.cur{font-size:42px}
