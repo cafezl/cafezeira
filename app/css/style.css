@@ -790,3 +790,58 @@ body.theme-natal .seg.on,body.theme-cafezitos .seg.on{background:#FFD166;color:#
 #updatebanner .ub-k{font-size:64px!important;color:#FF3B30!important}
 #updatebanner .ub-t{font-size:76px!important}
 #updatebanner .ub-btn{font-size:50px!important;padding:32px 84px!important}
+
+/* v0.26.0 igual fotos Spotify: biblioteca esquerda, saudade/albuns,
+   painel direita tocando agora/letra/fila/connect */
+.main-col{margin-right:392px}
+.side-create{float:right;background:rgba(255,255,255,.12);border-radius:999px;padding:10px 18px;font-size:20px;font-weight:700}
+.side-create.focused{background:#fff;color:#000;outline:5px solid #1DB954}
+.side-recents{overflow:hidden;color:#A7A7A7;font-size:19px;margin:2px 4px 10px}
+.side-recents-ico{float:right}
+.home-pills{margin:14px 28px 6px;white-space:nowrap}
+.home-pill{display:inline-block;background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:11px 24px;font-size:21px;font-weight:700;margin-right:10px}
+.home-pill.on{background:#fff;color:#000}
+.home-pill.focused{background:#fff;color:#000;outline:5px solid #1DB954}
+.home-greet{float:right;font-size:24px;font-weight:800;padding-top:8px}
+.right-rail{position:absolute;right:28px;top:12px;width:340px;min-height:900px;background:rgba(18,18,18,.96);border:2px solid rgba(255,255,255,.14);border-radius:18px;padding:18px 16px}
+.rail-head{overflow:hidden;font-size:22px;font-weight:800;margin-bottom:14px;white-space:nowrap;text-overflow:ellipsis}
+.rail-x{float:right;width:42px;height:42px;line-height:40px;text-align:center;border-radius:50%;background:rgba(255,255,255,.12)}
+.rail-x.focused,.rail-cover.focused,.rail-title.focused,.rail-artist.focused,.rail-lyric.focused,.rail-rel.focused,.rail-about.focused,.rail-connect.focused{outline:5px solid #fff!important;box-shadow:0 0 0 4px #1DB954}
+.rail-cover{width:100%;height:300px;border-radius:14px;overflow:hidden;background:#000;text-align:center}
+.rail-cover img{width:100%;height:300px;object-fit:contain;background:#000}
+.rail-cover-ph{display:block;height:300px;line-height:300px;font-size:110px;color:rgba(255,255,255,.9)}
+.rail-title{font-size:27px;font-weight:800;margin-top:16px;line-height:1.15;max-height:64px;overflow:hidden}
+.rail-check{color:#1DB954}
+.rail-artist{font-size:21px;color:#A7A7A7;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-lyric{margin-top:18px;background:#3b0a8f;background:-webkit-linear-gradient(180deg,#4a12b8,#2a0570);background:linear-gradient(180deg,#4a12b8,#2a0570);border-radius:16px;padding:18px 20px;color:#fff}
+.rail-lyric-k{font-size:19px;font-weight:800;margin-bottom:10px}
+.rail-lyric-line{font-size:24px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-sec{font-size:21px;font-weight:800;margin:20px 0 10px}
+.rail-rel{overflow:hidden;padding:8px;border-radius:12px;margin-bottom:6px}
+.rail-rel img,.rail-rel-ph{float:left;width:104px;height:64px;object-fit:contain;background:#000;border-radius:10px;text-align:center;line-height:64px}
+.rail-rel-main{display:block;margin-left:118px}
+.rail-rel-main b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-rel-main small{display:block;font-size:17px;color:#A7A7A7;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-empty{font-size:19px;color:#A7A7A7;line-height:1.4}
+.rail-about{overflow:hidden;background:rgba(255,255,255,.08);border-radius:14px;padding:12px}
+.rail-about img,.rail-about-ph{float:left;width:64px;height:64px;object-fit:contain;background:#000;border-radius:50%;text-align:center;line-height:64px}
+.rail-about span{display:block;margin-left:78px}
+.rail-about b{display:block;font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-about small{display:block;font-size:17px;color:#A7A7A7;margin-top:4px}
+.rail-connect{margin-top:16px;background:#1DB954;color:#000;font-weight:800;text-align:center;border-radius:999px;padding:15px 10px;font-size:20px}
+.panel-head{font-size:34px;font-weight:800;margin-bottom:18px}
+#np-panel.panel-lyrics{background:#3b0a8f;background:-webkit-linear-gradient(180deg,#4a12b8,#24045e);background:linear-gradient(180deg,#4a12b8,#24045e);border-radius:20px;padding:34px 44px;color:#fff}
+#np-panel.panel-lyrics .lyr{color:rgba(255,255,255,.62)}
+#np-panel.panel-lyrics .lyr.cur{color:#fff}
+#np-panel.panel-queue,#np-panel.panel-connect,#np-panel.panel-now{background:rgba(18,18,18,.94);border:2px solid rgba(255,255,255,.14);border-radius:20px;padding:28px 32px}
+.panel-cover{width:420px;height:300px}
+.connect-row{overflow:hidden;padding:18px 20px;border-radius:14px;margin-bottom:12px;background:rgba(255,255,255,.07)}
+.connect-row.on{color:#1DB954}
+.connect-row.focused{background:#fff;color:#000;outline:5px solid #1DB954}
+.connect-row.focused small{color:#333}
+.connect-ico{float:left;width:56px;font-size:36px;line-height:56px;text-align:center}
+.connect-main{display:block;margin-left:72px}
+.connect-main b{display:block;font-size:26px}
+.connect-main small{display:block;font-size:20px;color:#A7A7A7;margin-top:4px}
+.connect-dot{float:right;color:#1DB954;font-size:24px}
+.panel-note{font-size:21px;color:#A7A7A7;line-height:1.5;margin-top:22px}

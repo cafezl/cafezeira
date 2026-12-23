@@ -1,4 +1,15 @@
-/* Cafezeira Tizen v0.25.0
+/* Cafezeira Tizen v0.26.0
+   v0.26.0: igual as fotos do Spotify que o Uriel mandou: Sua
+   Biblioteca a esquerda (+ Criar, Playlists/Artistas/Albuns,
+   Recentes, curtidas/playlists/artistas/albuns), centro com
+   Tudo/Musicas/Podcasts/Audiolivros, grade rapida, 'Suas musicas
+   estao com saudade', 'Albuns com as musicas que voce adora' e
+   Recentes; painel da DIREITA Tocando agora com capa grande,
+   Previa da letra (roxo), Videoclipes relacionados e Sobre o
+   artista. Tocando agora: ferramentas Tocando agora/Letras/Fila/
+   Connect; letra em tela roxa grande, Fila com Tocando agora +
+   Proximas, Connect honesto (esta TV + espelhar celular/PC pelo
+   equivalente; nao e Connect oficial, TV nao vira dispositivo).
    v0.25.0: PACOTE COMPLETO (.wgt) com tudo dentro p/ instalar pelo
    CMD uma vez: bootloader corrigido (BASE = versao do pacote; OTA
    velho guardado na TV nao ganha mais do pacote novo instalado),
@@ -153,7 +164,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.25.0';
+  var APP_VERSION = '0.26.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -1606,10 +1617,11 @@
   }
   function sideLibHtml() {
     var c = spCache(), h = '<aside class="side-lib"><div class="side-head">' +
-      '<span class="side-title">Sua Biblioteca</span><span class="side-plus foc" data-act="sp-public-add">+</span></div>' +
+      '<span class="side-title">Sua Biblioteca</span><span class="side-create foc" data-act="local-list">+ Criar</span></div>' +
       '<div class="side-chips"><span class="side-chip foc" data-act="tab" data-id="library">Playlists</span>' +
       '<span class="side-chip foc" data-act="tab" data-id="library">Artistas</span>' +
-      '<span class="side-chip foc" data-act="tab" data-id="library">Álbuns</span></div>';
+      '<span class="side-chip foc" data-act="tab" data-id="library">Álbuns</span></div>' +
+      '<div class="side-recents"><span>Recentes</span><span class="side-recents-ico">☰</span></div>';
     if (spConnected() && c.liked && c.liked.length)
       h += '<div class="side-row foc" data-act="side-liked"><span class="side-img side-liked">&#9829;</span>' +
         '<span class="side-main"><span class="side-name">Músicas Curtidas</span><small>Playlist · ' + c.liked.length + ' músicas</small></span></div>';
@@ -1620,6 +1632,12 @@
     var ytpls = ytPlaylists();
     lists['side-ytpl'] = ytpls;
     for (var yi = 0; yi < ytpls.length && shown + yi < 5; yi++) h += sideRowHtml(ytpls[yi], yi, 'side-ytpl', 'open-yt-playlist');
+    var sideArtists = (c.artists || []).concat(c.topArtists || []);
+    lists['side-artists'] = sideArtists;
+    for (var ai = 0; ai < Math.min(sideArtists.length, 2); ai++) h += sideRowHtml(sideArtists[ai], ai, 'side-artists', 'open-artist');
+    var sideAlbums = c.albums || [];
+    lists['side-albums'] = sideAlbums;
+    for (var ali = 0; ali < Math.min(sideAlbums.length, 2); ali++) h += sideRowHtml(sideAlbums[ali], ali, 'side-albums', 'open-album');
     var locals = localPlaylists();
     for (var j = 0; j < Math.min(locals.length, 2); j++)
       h += '<div class="side-row foc" data-act="local-open" data-idx="' + j + '"><span class="side-img side-ph" style="' + seedGrad(locals[j].name) + '">&#9835;</span>' +
@@ -1670,6 +1688,88 @@
       '<small>' + esc(err ? (logTime(err.at) + ' · ' + err.msg) : 'Sem erros registrados · v' + effectiveVersion()) + '</small></div>';
     h += '<div class="side-log">' + logHtml(4) + '</div>';
     return h + '</div>';
+  }
+
+  function dedupItems(src, max) {
+    var out = [], seen = {}, i;
+    for (i = 0; i < src.length && out.length < (max || 12); i++) {
+      if (!src[i] || !src[i].name) continue;
+      var key = String(src[i].spotifyId || src[i].videoId || src[i].albumId || src[i].playlistId || src[i].name).toLowerCase();
+      if (seen[key]) continue; seen[key] = 1; out.push(src[i]);
+    }
+    return out;
+  }
+  function saudadeItems() {
+    var c = spCache();
+    return dedupItems(recents().concat(c.recent || [], c.top || [], favs(), c.liked || []), 12);
+  }
+  function lovedAlbums() {
+    var c = spCache(), out = [], seen = {}, i, it;
+    var src = (c.albums || []).slice();
+    var tracks = (c.liked || []).concat(c.top || [], c.recent || [], recents(), favs());
+    for (i = 0; i < tracks.length; i++) {
+      it = tracks[i];
+      if (it && it.album && it.albumId) src.push({ kind: 'album', albumId: it.albumId, name: it.album,
+        sub: 'Álbum · ' + (it.artist || it.sub || ''), img: it.img });
+    }
+    for (i = 0; i < src.length && out.length < 12; i++) {
+      it = src[i]; if (!it || !it.name) continue;
+      var key = String(it.albumId || it.name).toLowerCase();
+      if (seen[key]) continue; seen[key] = 1; out.push(it);
+    }
+    return out;
+  }
+  function homePillsHtml() {
+    var pills = [['Tudo', 'home'], ['Músicas', 'library'], ['Podcasts', 'search'], ['Audiolivros', 'search']], h = '<div class="home-pills">', i;
+    for (i = 0; i < pills.length; i++)
+      h += '<span class="home-pill foc' + (i === 0 ? ' on' : '') + '" data-act="home-filter" data-id="' + pills[i][1] + '">' + pills[i][0] + '</span>';
+    return h + '<span class="home-greet">' + greeting() + (prefs().theme === 'natal' ? ' 🎄' : '') + '</span></div>';
+  }
+  function lyricPreviewHtml() {
+    var lines = [], i, t = audio.currentTime || 0, cur = -1;
+    if (lyricsLines.length) {
+      for (i = 0; i < lyricsLines.length; i++) if (lyricsLines[i].t <= t) cur = i;
+      var from = Math.max(0, cur);
+      for (i = from; i < lyricsLines.length && lines.length < 3; i++)
+        if (lyricsLines[i].text) lines.push(lyricsLines[i].text);
+    } else if (lyricsText && lyricsText.length < 220) lines = lyricsText.split('\n').slice(0, 3);
+    if (!lines.length) lines = ['A letra aparece aqui', 'quando a música tocar'];
+    var h = '<div class="rail-lyric foc" data-act="rail-lyrics"><div class="rail-lyric-k">Prévia da letra</div>';
+    for (i = 0; i < lines.length; i++) h += '<div class="rail-lyric-line">' + esc(lines[i]) + '</div>';
+    return h + '</div>';
+  }
+  function rightRailHtml() {
+    /* Painel da direita igual a foto: tocando agora, capa, letra,
+       videoclipes relacionados e sobre o artista. */
+    var st = current || recents()[0] || favs()[0] || null;
+    var head = current ? 'Tocando agora' : (spConnected() && spCache().liked && spCache().liked.length ? 'Músicas curtidas' : 'Tocando agora');
+    var h = '<aside class="right-rail"><div class="rail-head"><span>' + esc(head) + '</span>' +
+      '<span class="rail-x foc" data-act="rail-queue">☰</span></div>';
+    if (st) {
+      h += '<div class="rail-cover foc" data-act="tab" data-id="now">' +
+        (st.img ? '<img src="' + esc(bigImg(st)) + '" onerror="this.style.display=\'none\'">' : '<span class="rail-cover-ph" style="' + seedGrad(st.name) + '">&#9835;</span>') + '</div>' +
+        '<div class="rail-title foc" data-act="tab" data-id="now">' + esc(st.name) + (current && (isFav(current) || isLiked(current)) ? ' <span class="rail-check">●</span>' : '') + '</div>' +
+        '<div class="rail-artist foc" data-act="' + (current ? 'open-current-artist' : 'artist-search') + '" data-id="' + esc(st.artist || st.sub || '') + '">' + esc(st.artist || st.sub || '') + '</div>';
+    } else {
+      h += '<div class="rail-cover foc" data-act="tab" data-id="search"><span class="rail-cover-ph" style="' + seedGrad('Cafezeira') + '">&#9749;</span></div>' +
+        '<div class="rail-title">Sua música aqui</div><div class="rail-artist">Busque e toque sem anúncio</div>';
+    }
+    h += lyricPreviewHtml();
+    var rel = dedupItems(queue.slice(qIdx + 1).concat(recents(), favs()), 3);
+    lists['rail-rel'] = rel;
+    h += '<div class="rail-sec">Videoclipes relacionados</div>';
+    if (rel.length) {
+      for (var i = 0; i < rel.length; i++)
+        h += '<div class="rail-rel foc" data-act="play" data-list="rail-rel" data-idx="' + i + '">' +
+          (rel[i].img ? '<img src="' + esc(rel[i].img) + '" onerror="this.style.display=\'none\'">' : '<span class="rail-rel-ph">&#9654;</span>') +
+          '<span class="rail-rel-main"><b>' + esc(rel[i].name) + '</b><small>' + esc(rel[i].artist || rel[i].sub || '') + '</small></span></div>';
+    } else h += '<div class="rail-empty">Toque uma música e as próximas aparecem aqui.</div>';
+    h += '<div class="rail-sec">Sobre o artista</div>' +
+      '<div class="rail-about foc" data-act="' + (current ? 'open-current-artist' : 'artist-search') + '" data-id="' + esc(st ? (st.artist || st.sub || '') : '') + '">' +
+      (st && st.img ? '<img src="' + esc(bigImg(st)) + '" onerror="this.style.display=\'none\'">' : '<span class="rail-about-ph">&#9835;</span>') +
+      '<span><b>' + esc(st ? (st.artist || st.sub || st.name) : 'Cafezeira') + '</b><small>OK abre músicas e álbuns</small></span></div>' +
+      '<div class="rail-connect foc" data-act="rail-connect">Connect · esta TV + celular/PC</div>';
+    return h + '</aside>';
   }
   function discoveryHtml() {
     if (discoveryCache) return discoveryCache;
@@ -1923,9 +2023,13 @@
       topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
     else topHtml = connectCardsHtml() + pubHtml + musicHtml +
       '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
-    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + tvHeroHtml() + quickGridHtml() + jumpBackHtml() + head + discoveryHtml() + topHtml + browseHtml() +
+    var saudade = shelfHtml('Suas músicas estão com saudade', saudadeItems(), 'saudade');
+    var loved = shelfHtml('Álbuns com as músicas que você adora', lovedAlbums(), 'loved-albums');
+    var recentes = shelfHtml('Recentes', dedupItems(recents().concat(spCache().recent || []), 12), 'home-recentes');
+    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + homePillsHtml() + quickGridHtml() +
+      saudade + loved + recentes + tvHeroHtml() + head + discoveryHtml() + topHtml + browseHtml() +
       logPanelHtml() +
-      '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div></div></div>';
+      '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div></div>' + rightRailHtml() + '</div>';
     focusFirst('.quick-tile') || focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
     syncIfStale(); fetchDiscovery(); fetchYtPlaylistsPopular();
     if (!spHtml) fetchYtHome();
@@ -2919,8 +3023,10 @@
       (st.duration ? fmtDur(st.duration) + (st.bitrate ? ' · ' + st.bitrate + ' kbps · sem anúncio' : ' · sem anúncio') : st.bitrate ? st.bitrate + ' kbps' : '') + '</span></div></div>' +
       '<div id="np-right"><div id="np-tools">' +
       (canArtist ? '<div class="tool foc" data-act="open-current-artist">Ver artista</div>' : '') +
+      '<div class="tool foc' + (panelMode === 'now' ? ' on' : '') + '" data-act="panel" data-id="now">Tocando agora</div>' +
       '<div class="tool foc' + (panelMode === 'lyrics' ? ' on' : '') + '" data-act="panel" data-id="lyrics">Letras</div>' +
       '<div class="tool foc' + (panelMode === 'queue' ? ' on' : '') + '" data-act="panel" data-id="queue">Fila</div>' +
+      '<div class="tool foc' + (panelMode === 'connect' ? ' on' : '') + '" data-act="panel" data-id="connect">Connect</div>' +
       '<div class="tool foc" data-act="queue-next">Tocar a seguir</div>' +
       '<div class="tool foc" data-act="local-add">+ Playlist</div>' +
       '<div class="tool foc" data-act="share">Compartilhar</div>' +
@@ -2928,15 +3034,38 @@
       '<div class="tool foc" data-act="download">⬇ Baixar</div>' +
       '<div class="tool foc" data-act="sleep">Sono' + (sleepMin ? ' ' + sleepMin : '') + '</div>' +
       '<div class="tool foc" data-act="blackout">Tela preta</div></div>' +
-      '<div id="np-panel"' + (prefs().lyricBig ? ' class="lyric-big"' : '') + '>' + panelHtml() + '</div></div></div>';
+      '<div id="np-panel" class="panel-' + panelMode + (prefs().lyricBig ? ' lyric-big' : '') + '">' + panelHtml() + '</div></div></div>';
     page.innerHTML = h; if (!focusKeep()) focusFirst('.tbtn.main'); updateSeek();
   }
   function panelHtml() {
+    if (panelMode === 'connect') {
+      var fol = ext().follow;
+      return '<div class="panel-head">Connect</div>' +
+        '<div class="connect-row on foc" data-act="panel" data-id="now"><span class="connect-ico">▣</span>' +
+        '<span class="connect-main"><b>Esta TV · Cafezeira</b><small>' + (current ? esc(current.name) : 'Pronta para tocar') + '</small></span><span class="connect-dot">●</span></div>' +
+        '<div class="connect-row foc" data-act="connect-follow"><span class="connect-ico">▭</span>' +
+        '<span class="connect-main"><b>Celular / PC · espelhar Spotify</b><small>' + (fol ? 'Ligado: trocou lá, toca aqui pelo equivalente' : 'Desligado: OK liga o espelhamento') + '</small></span></div>' +
+        (spConnected() ? '' : '<div class="connect-row foc" data-act="sp-connect"><span class="connect-ico">◎</span>' +
+          '<span class="connect-main"><b>Conectar Spotify por QR</b><small>Sem digitar senha na TV</small></span></div>') +
+        '<div class="panel-note">Não consegue ver seu dispositivo?<br>Honesto: não é o Connect oficial — a TV de 2017 não vira dispositivo Spotify. O espelhamento toca o equivalente sem anúncio.</div>';
+    }
+    if (panelMode === 'now') {
+      var st2 = current || recents()[0] || null;
+      if (!st2) return '<div class="panel-head">Tocando agora</div><span class="dim">Nada tocando ainda. Busque uma música no Início.</span>';
+      return '<div class="panel-head">' + (current ? 'Tocando agora' : 'Voltar a ouvir') + '</div>' +
+        '<div class="rail-cover panel-cover foc" data-act="open-current-artist">' +
+        (st2.img ? '<img src="' + esc(bigImg(st2)) + '" onerror="this.style.display=\'none\'">' : '<span class="rail-cover-ph" style="' + seedGrad(st2.name) + '">&#9835;</span>') + '</div>' +
+        '<div class="rail-title">' + esc(st2.name) + '</div><div class="rail-artist">' + esc(st2.artist || st2.sub || '') + '</div>' +
+        lyricPreviewHtml() +
+        '<div class="rail-sec">Sobre o artista</div>' +
+        '<div class="rail-about foc" data-act="open-current-artist"><span><b>' + esc(st2.artist || st2.sub || st2.name) + '</b><small>OK abre músicas e álbuns</small></span></div>';
+    }
     if (panelMode === 'queue') {
-      if (!queue.length) return '<span class="dim">Fila vazia.</span>';
-      var h = '', i;
+      if (!queue.length) return '<div class="panel-head">Fila</div><span class="dim">Fila vazia.</span>';
+      var h = '<div class="panel-head">Fila</div><div class="rail-sec">Tocando agora</div>', i;
       for (i = 0; i < queue.length; i++)
-        h += '<div class="srow foc" data-act="playq" data-idx="' + i + '">' + (i === qIdx ? '▶ ' : '') + esc(queue[i].name) + '<small>' + esc(queue[i].sub || '') + ' · OK toca · segure voltar p/ sair</small></div>' + '<div class="tool foc" data-act="queue-remove" data-idx="' + i + '">Remover</div>';
+        if (i === qIdx + 1) h += '<div class="rail-sec">Próximas</div>';
+        h += '<div class="srow foc" data-act="playq" data-idx="' + i + '">' + (i === qIdx ? '▶ ' : '') + esc(queue[i].name) + '<small>' + esc(queue[i].sub || '') + ' · OK toca</small></div>' + '<div class="tool foc" data-act="queue-remove" data-idx="' + i + '">Remover</div>';
       return '<div class="tool foc" data-act="queue-clear">Limpar fila</div> <div class="tool foc" data-act="queue-shuffle">Embaralhar fila</div>' + h;
     }
     if (lyricsLines.length) {
@@ -3331,6 +3460,17 @@
       renderNow();
     }
     else if (a === 'panel') { panelMode = id; renderNow(); }
+    else if (a === 'home-filter') { if (id && id !== 'home') go(id); else { toast('Tudo: suas músicas, álbuns e recentes', 1800); } }
+    else if (a === 'rail-lyrics') { panelMode = 'lyrics'; go('now'); }
+    else if (a === 'rail-queue') { panelMode = 'queue'; go('now'); }
+    else if (a === 'rail-connect') { panelMode = 'connect'; go('now'); }
+    else if (a === 'connect-follow') {
+      setExt('follow', !ext().follow); scheduleFollow();
+      if (ext().follow) followTick();
+      toast(ext().follow ? 'Espelhar celular/PC ligado' : 'Espelhar celular/PC desligado', 2200);
+      logEvent('app', 'Connect: espelhar celular/PC ' + (ext().follow ? 'ligado' : 'desligado'));
+      renderNow();
+    }
     else if (a === 'sleep') cycleSleep();
     else if (a === 'blackout') document.getElementById('blackout').className = '';
     else if (a === 'clear') { store('cafezeira_favs', []); store('cafezeira_recents', []); homeCache = null; renderSettings(); }

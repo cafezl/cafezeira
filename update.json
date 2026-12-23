@@ -1,16 +1,16 @@
 {
-  "version": "0.25.0",
+  "version": "0.26.0",
   "released": "2026-12-23",
-  "notes": "PACOTE COMPLETO com tudo dentro: baixe o .wgt pelo link e instale uma vez pelo CMD (assinar com cafezinho-tizem). Corrige o erro 'arquivo nao passou na conferencia' e o OTA velho guardado que ganhava do pacote novo. Nao apaga playlists, login nem configuracoes.",
+  "notes": "Igual as fotos do Spotify: Sua Biblioteca a esquerda, Tudo/Musicas/Podcasts/Audiolivros, Suas musicas estao com saudade, Albuns com as musicas que voce adora, Recentes e painel da direita Tocando agora com previa da letra, videoclipes relacionados e sobre o artista. Tocando agora com Letras roxa, Fila (Tocando agora + Proximas) e Connect (esta TV + espelhar celular/PC). Atualiza pelo botao, sem CMD.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
   "codeUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js",
   "cssUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css",
-  "codeSha256": "1695088c6cb587fe41663fe60db82dc0007e466324b96cc4fd3563691f94cdc1",
-  "cssSha256": "7ce6e3dfdb150ea39e0e8e7e54a69c618ea27c44405ab732e10e2e97afd583d6",
-  "requiresWgt": true,
+  "codeSha256": "cf1cf385a06e57dca6e61cbde1666b2aec4b569c2d084464c5b12d62731516a4",
+  "cssSha256": "ccdd1691b4eb75a094a7b9f415a8b59cf20a828fb893cc39287a7260164ac2f0",
+  "requiresWgt": false,
   "wgtUrl": "https://cafezl.github.io/cafezeira/download.html",
-  "wgtFile": "Cafezeira-Tizen-v0.25.0.wgt",
-  "wgtSha256": "03b74c35732f1de4899bbf9c7678b217aa455e155789ddf02c29fee54714846c",
+  "wgtFile": "Cafezeira-Tizen-v0.26.0.wgt",
+  "wgtSha256": "d40d33b4d071cfcae121c71b7386f064506b44731469266b41af075926290fdc",
   "minBaseVersion": "0.7.3"
 }
