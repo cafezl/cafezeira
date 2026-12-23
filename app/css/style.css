@@ -684,3 +684,12 @@ body,#backdrop,#page,.tv-hero,.hero,.welcome-hero{background:#000!important}
 .grid-wrap{padding:10px 56px 30px}
 .grid-wrap .card{margin-bottom:22px}
 .shelf-more .cover{background:#12261a!important}
+
+/* v0.21.0 setup inicial tipo JOTV */
+.setup-dots{margin-top:18px}
+.setup-dot{display:inline-block;width:64px;height:10px;border-radius:6px;background:rgba(255,255,255,.22);margin-right:12px}
+.setup-dot.on{background:#1DB954}
+.setup-body{margin:10px 56px}
+.setup-body .connectrow{margin-bottom:18px}
+.setup-body .setrow{margin-bottom:14px}
+.setup-open{border:3px solid #1DB954}

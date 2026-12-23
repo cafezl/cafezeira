@@ -1,4 +1,14 @@
-/* Cafezeira Tizen v0.20.0
+/* Cafezeira Tizen v0.21.0
+   v0.21.0: foco CENTRALIZADO na tela ao subir/descer (item focado
+   fica no meio, nao some na borda); Inicio: Musicas em alta e
+   Artistas populares em cima, Navegar por genero embaixo, sem
+   'Comece por aqui'; setup inicial tipo JOTV (conectar -> visual/
+   som -> extensoes -> abrir) antes de entrar, uma vez; banner de
+   atualizacao ja nasce com foco no botao Atualizar (OK direto);
+   SOM VAZIO corrigido: Opus/WebM (192k) que a TV 2017 diz tocar
+   mas sai mudo nao e mais escolhido - prefere AAC/m4a sempre, e
+   se o audio nao avancar em 4s troca sozinho p/ outra fonte.
+   v0.20.0:
    v0.20.0: Spotify puxa TUDO sozinho no login/sync: playlists (ate
    1000), curtidas (ate 10000, paginando), albuns salvos, artistas
    seguidos (cursor, todos) e top artistas/faixas; prateleiras ganham
@@ -109,7 +119,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.20.0';
+  var APP_VERSION = '0.21.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -223,14 +233,24 @@
     }
     return out;
   }
-  function ensureVisible(el) {
+  function ensureVisible(el, center) {
     var row = el.parentNode;
     if (row && row.className === 'row') {
       var rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
-      if (er.right > rr.right - 24) row.scrollLeft += er.right - rr.right + 64;
+      if (center) row.scrollLeft = Math.max(0, row.scrollLeft + (er.left + er.width / 2) - (rr.left + rr.width / 2));
+      else if (er.right > rr.right - 24) row.scrollLeft += er.right - rr.right + 64;
       else if (er.left < rr.left + 24) row.scrollLeft = Math.max(0, row.scrollLeft - (rr.left - er.left + 64));
     }
     if (!inPage(el)) return; /* abas/miniplayer/banner sao fixos: nao rolar a pagina */
+    if (center) {
+      /* Foco no MEIO da tela ao subir/descer: rola ate o centro do
+         item ficar no centro da TV (540), sem passar do fim. */
+      var r0 = el.getBoundingClientRect();
+      var maxScroll = Math.max(0, page.scrollHeight - page.clientHeight);
+      var target = page.scrollTop + (r0.top + r0.height / 2) - 540;
+      page.scrollTop = Math.max(0, Math.min(maxScroll, target));
+      return;
+    }
     for (var pass = 0; pass < 2; pass++) {
       var r = el.getBoundingClientRect();
       var mini = document.getElementById('miniplayer');
@@ -240,13 +260,13 @@
       else break;
     }
   }
-  function setFocus(el) {
+  function setFocus(el, center) {
     if (!el) return;
     if (focused && focused !== el) focused.className = focused.className.replace(/\s*focused/g, '');
     focused = el;
     if (el.className.indexOf('focused') < 0) el.className += ' focused';
     lastFocusDesc = descOf(el);
-    ensureVisible(el);
+    ensureVisible(el, center);
   }
   function restoreFocus() {
     var list = focList(), i, d = lastFocusDesc;
@@ -321,8 +341,8 @@
       if ((dir === 'left' || dir === 'right') && elRow && elRow === myRow) score -= 400;
       if (score < bestScore) { bestScore = score; best = el; }
     }
-    if (best) setFocus(best);
-    else ensureVisible(focused); /* borda: fica onde esta, sempre visivel */
+    if (best) setFocus(best, true); /* centralizado na tela */
+    else ensureVisible(focused, true); /* borda: fica onde esta, sempre visivel */
   }
   function focusFirst(sel) { var el = document.querySelector(sel); if (!el) return false; setFocus(el); return true; }
 
@@ -966,13 +986,17 @@
     /* Ate 320 kbps quando a fonte permite: escolhe o melhor audio/mp4
        abaixo do teto; se todos passarem do teto, pega o menor acima. */
     function pick(list, get) {
-      var cap = prefs().quality * 1000, best = null, over = null, i, it;
+      /* SOM VAZIO na TV 2017: Opus/WebM de ~192k o canPlayType diz
+         que toca, mas sai mudo. AAC/m4a SEMPRE ganha do Opus, mesmo
+         com bitrate menor; Opus so se nao houver AAC nenhum. */
+      var cap = prefs().quality * 1000, best = null, over = null, bestOpus = null, i, it;
       for (i = 0; i < list.length; i++) {
         it = get(list[i]); if (!it) continue;
+        if (it.opus) { if (!bestOpus || it.bitrate > bestOpus.bitrate) bestOpus = it; continue; }
         if (it.bitrate <= cap && (!best || it.bitrate > best.bitrate)) best = it;
         if (it.bitrate > cap && (!over || it.bitrate < over.bitrate)) over = it;
       }
-      return best || over;
+      return best || over || bestOpus;
     }
     function pickVideo(list, get) {
       var best = null, i, it;
@@ -986,7 +1010,7 @@
           var mt = st.mimeType || '';
           var ok = mt.indexOf('audio/mp4') === 0 || st.format === 'M4A' ||
             ((mt.indexOf('audio/webm') === 0 || mt.indexOf('audio/ogg') === 0 || /OPUS/i.test(st.format || '')) && canOpus());
-          return st.url && ok ? { url: st.url, bitrate: st.bitrate || 0 } : null;
+          return st.url && ok ? { url: st.url, bitrate: st.bitrate || 0, opus: !(mt.indexOf('audio/mp4') === 0 || st.format === 'M4A') } : null;
         });
         if (a) a.videoUrl = pickVideo((d && d.videoStreams) || [], function (st) {
           var h = parseInt(st.quality, 10) || st.height || 0;
@@ -1000,7 +1024,7 @@
           var tp = f.type || '';
           var ok = tp.indexOf('audio/mp4') === 0 ||
             ((tp.indexOf('audio/webm') === 0 || tp.indexOf('audio/ogg') === 0) && canOpus());
-          return f.url && ok ? { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0 } : null;
+          return f.url && ok ? { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0, opus: tp.indexOf('audio/mp4') !== 0 } : null;
         });
         if (a) a.videoUrl = pickVideo((d && d.adaptiveFormats) || [], function (f) {
           var m = /(\d+)x(\d+)/.exec(f.resolution || f.size || '');
@@ -1033,11 +1057,11 @@
     if (!top.length) { cb(null); return; }
     var idx = 0, best = null;
     (function next() {
-      if (idx >= top.length || (best && best.bitrate >= 256000)) { cb(best); return; }
+      if (idx >= top.length || (best && !best.opus && best.bitrate >= 256000)) { cb(best); return; }
       var cand = top[idx++];
       ytStream(cand, function (st) {
-        if (st && (!best || st.bitrate > best.bitrate))
-          best = { url: st.url, bitrate: st.bitrate, videoId: cand.videoId, title: cand.title, source: cand.src, videoUrl: st.videoUrl || '' };
+        if (st && (!best || (best.opus && !st.opus) || (!!best.opus === !!st.opus && st.bitrate > best.bitrate)))
+          best = { url: st.url, bitrate: st.bitrate, opus: !!st.opus, videoId: cand.videoId, title: cand.title, source: cand.src, videoUrl: st.videoUrl || '' };
         next();
       });
     })();
@@ -1349,12 +1373,14 @@
       (updateInfo.notes ? ' · ' + esc(updateInfo.notes) : '') + '</span>' +
       '<span class="ub-btn foc" data-act="update-now">Atualizar</span>' +
       '<span class="ub-x foc" data-act="update-dismiss">Depois</span>';
+    /* Foco ja nasce no Atualizar: OK direto, sem descer ate la. */
+    var ub = el.querySelector('.ub-btn'); if (ub) setFocus(ub);
   }
   function checkUpdate(manual) {
     xhrFast(UPDATE_URL + '?v=' + Date.now(), 8000, function (m) {
       if (m && m.version && cmpVer(m.version, effectiveVersion()) > 0) {
         updateInfo = m; updateMsg = ''; logEvent('update', 'Nova versão encontrada: v' + m.version + ' · aperte Atualizar');
-        renderUpdateBanner(); refocusIfLost();
+        renderUpdateBanner();
         if (manual && tab === 'settings') renderSettings();
       } else {
         updateInfo = null; renderUpdateBanner();
@@ -1422,13 +1448,7 @@
     for (i = 0; i < 6; i++) h += '<div class="skel"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>';
     return h + '</div></div>';
   }
-  function homeFallbackHtml() {
-    return '<div class="shelf"><div class="shelf-title">Comece por aqui</div><div class="row">' +
-      '<div class="shortcut foc" data-act="tab" data-id="search"><div class="sc-ico">🔎</div><div class="card-name">Buscar música</div><div class="card-sub">YouTube, Spotify e rádio</div></div>' +
-      '<div class="shortcut foc" data-act="tab" data-id="library"><div class="sc-ico">🎵</div><div class="card-name">Biblioteca</div><div class="card-sub">Playlists, curtidas e downloads</div></div>' +
-      '<div class="shortcut foc" data-act="tab" data-id="ext"><div class="sc-ico">🧩</div><div class="card-name">Extensões</div><div class="card-sub">Loja e instaladas</div></div>' +
-      '</div></div>';
-  }
+  function homeFallbackHtml() { return ''; } /* 'Comece por aqui' removido a pedido */
   function sideRowHtml(it, idx, listId, actName) {
     return '<div class="side-row foc" data-act="' + actName + '" data-list="' + listId + '" data-idx="' + idx + '">' +
       (it.img ? '<img class="side-img" src="' + esc(it.img) + '" onerror="this.style.display=\'none\'">'
@@ -1616,25 +1636,58 @@
         '<div class="cc-btn">Abrir</div></div>' +
       '</div>';
   }
-  function renderWelcome() {
+  var setupStep = 1;
+  function setupHead(step, title, sub) {
+    var dots = '', i;
+    for (i = 1; i <= 3; i++) dots += '<span class="setup-dot' + (i <= step ? ' on' : '') + '"></span>';
+    return '<div class="welcome-hero setup-hero"><div class="welcome-logo"><span class="wl-cup">&#9749;</span><span class="wl-note">&#9835;</span></div>' +
+      '<div class="welcome-txt"><div class="welcome-k">CAFEZEIRA · CONFIGURAR · PASSO ' + step + ' DE 3</div>' +
+      '<div class="welcome-t">' + title + '</div><div class="welcome-s">' + sub + '</div>' +
+      '<div class="setup-dots">' + dots + '</div></div></div>';
+  }
+  function renderWelcome() { renderSetup(1); }
+  function renderSetup(step) {
+    /* Setup inicial tipo JOTV: antes de entrar, conecta e configura
+       o que precisa; depois abre o app. Uma vez so (onboarded). */
     stopPoll(); tab = 'home'; renderTabs(); backFn = null; page.scrollTop = 0; updateMini();
-    var st = spConnected() ? (spBlocked() ? 'Spotify conectado · bloqueado sem Premium · modo sem API' : 'Spotify conectado e sincronizando')
-      : 'Ainda não conectado · escolha como quer ouvir';
-    page.innerHTML = '<div class="welcome-hero">' +
-      '<div class="welcome-logo"><span class="wl-cup">&#9749;</span><span class="wl-note">&#9835;</span></div>' +
-      '<div class="welcome-txt"><div class="welcome-k">CAFEZEIRA · v' + effectiveVersion() + '</div>' +
-      '<div class="welcome-t">Sua música na TV</div>' +
-      '<div class="welcome-s">Recomendado: YouTube, sem login e sem Premium. Qualidade máxima sempre — 320 kbps só quando a fonte entrega (YouTube costuma entregar 128–160).</div>' +
-      '<div class="welcome-status"><span class="status-dot' + (spConnected() && !spBlocked() ? ' ok' : '') + '"></span>' + esc(st) + '</div></div></div>' +
-      '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + connectCardsHtml() +
-      shelfHtml('Suas playlists do YouTube ★ recomendado', ytPlaylists(), 'yt-pl') + ytPlaylistsPopularHtml() +
-      discoveryHtml() + browseHtml() +
-      '<div class="welcome-bottom">' + logPanelHtml() +
-      '<div class="setrow foc welcome-skip" data-act="welcome-skip"><div class="t">Continuar sem conectar</div><div class="s">Buscar música, favoritos e rádio continuam funcionando</div></div></div>' +
-      jumpBackHtml() +
-      shelfHtml('Favoritos', favs(), 'fav') + '</div></div>';
-    fetchDiscovery(); fetchYtPlaylistsPopular();
-    focusFirst('.connectcard') || focusFirst('.setrow');
+    setupStep = step;
+    if (step === 1) {
+      page.innerHTML = setupHead(1, 'Conectar suas músicas',
+        'Recomendado: YouTube, sem login e sem Premium. Ou entre no Spotify pelo QR do celular para puxar suas playlists.') +
+        '<div class="setup-body">' + connectCardsHtml() +
+        '<div class="setrow foc welcome-skip" data-act="setup-next" data-id="2"><div class="t">Continuar sem conectar</div><div class="s">Buscar música, favoritos e rádio continuam funcionando</div></div>' +
+        logPanelHtml() + '</div>';
+      focusFirst('.connectcard.youtube') || focusFirst('.connectcard');
+    } else if (step === 2) {
+      var th = prefs().theme;
+      function trow(id, name, desc) {
+        return '<div class="setrow foc" data-act="setup-theme" data-id="' + id + '"><span class="v">' + (th === id ? '✓' : '') + '</span><div class="t">' + name + '</div><div class="s">' + desc + '</div></div>';
+      }
+      page.innerHTML = setupHead(2, 'Visual e som',
+        'Qualidade máxima sempre, sem anúncio (320 kbps só quando a fonte entrega). Escolha o tema e continue.') +
+        '<div class="setup-body">' +
+        trow('natal', '🎄 Tema Natal', 'Verde, vermelho e dourado com pisca-pisca') +
+        trow('cafezeira', 'Tema Cafezeira', 'Preto e rosa, igual ao Revera') +
+        trow('cafezitos', 'Tema Cafezitos', 'Azul-marinho e dourado') +
+        '<div class="setrow foc" data-act="setup-lyric"><span class="v">' + (prefs().lyricBig ? 'Ligada' : 'Desligada') + '</span><div class="t">Letra grande</div><div class="s">Letra sincronizada grande na tela Tocando agora</div></div>' +
+        '<div class="setrow foc" data-act="setup-next" data-id="3"><div class="t">Continuar →</div><div class="s">Último passo: extensões</div></div></div>';
+      focusFirst('.setrow');
+    } else {
+      var e = ext();
+      function erow(k, name, desc, on) {
+        return '<div class="setrow foc" data-act="setup-ext" data-id="' + k + '"><span class="v">' + (on ? 'Ligada' : 'Desligada') + '</span><div class="t">' + name + '</div><div class="s">' + desc + '</div></div>';
+      }
+      page.innerHTML = setupHead(3, 'Extensões',
+        'Já vêm ligadas. Toque para desligar alguma, ou abra o Cafezeira direto.') +
+        '<div class="setup-body">' +
+        erow('yt', 'YouTube ★ recomendado', 'Músicas e playlists sem login, sem anúncio', e.yt) +
+        erow('spotify', 'Melzo — Spotify + YouTube', 'Biblioteca do Spotify e downloads', e.spotify) +
+        erow('lyrics', 'Letras sincronizadas', 'Letra acompanhando a música', e.lyrics) +
+        erow('radio', 'Rádio ao vivo', 'Rádios do Brasil e do mundo', e.radio) +
+        '<div class="setrow foc setup-open" data-act="setup-finish"><div class="t">▶ Abrir o Cafezeira</div><div class="s">Tudo configurado · não aparece de novo</div></div></div>';
+      focusFirst('.setup-open') || focusFirst('.setrow');
+    }
+    logEvent('app', 'Setup inicial · passo ' + step + ' de 3');
   }
   function fetchYtHome() {
     if (ytHomeCache || ytHomeLoading || !ext().yt) return;
@@ -1686,8 +1739,8 @@
       topHtml = '<div class="loading">Sincronizando suas músicas do Spotify…</div>' + musicHtml + homeFallbackHtml();
     else topHtml = connectCardsHtml() + pubHtml + musicHtml +
       '<div id="home-yt">' + (ytHomeCache || '') + '</div>';
-    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + tvHeroHtml() + quickGridHtml() + jumpBackHtml() + head + topHtml + browseHtml() +
-      discoveryHtml() + logPanelHtml() +
+    page.innerHTML = '<div class="sp-layout">' + sideLibHtml() + '<div class="main-col">' + tvHeroHtml() + quickGridHtml() + jumpBackHtml() + head + discoveryHtml() + topHtml + browseHtml() +
+      logPanelHtml() +
       '<div id="home-main">' + (homeCache ? homeCache : skeletonHtml()) + '</div></div></div>';
     focusFirst('.quick-tile') || focusFirst('.card') || focusFirst('.connectcard') || focusFirst('.shortcut') || focusFirst('.tab.active');
     syncIfStale(); fetchDiscovery(); fetchYtPlaylistsPopular();
@@ -2626,6 +2679,25 @@
   }
 
   /* ---------- reproducao ---------- */
+  var playWatch = null;
+  function startAudio(url, it) {
+    audio.muted = false; audio.volume = prefs().volume || 1;
+    audio.src = url;
+    var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {});
+    playing = true;
+    if (playWatch) clearTimeout(playWatch);
+    var t0 = audio.currentTime || 0;
+    playWatch = setTimeout(function () {
+      if (current !== it || !playing) return;
+      if ((audio.currentTime || 0) > t0 + 0.5) return; /* tocando de verdade */
+      logEvent('erro', 'Som vazio/sem avancar em ' + it.name + ' · trocando de fonte sozinho');
+      toast('Som vazio · trocando de fonte…');
+      it._emptyTries = (it._emptyTries || 0) + 1;
+      if (it._emptyTries > 2) { playing = false; logEvent('erro', 'Sem som em ' + it.name + ' apos trocar de fonte'); lyricsText = 'Sem som nesta faixa agora. Aperte ⏭ para a próxima.'; if (tab === 'now') renderNow(); updateMini(); return; }
+      it.url = ''; it._prefetch = null; it.ytCand = null; it.videoId = '';
+      playItem(it, queue, qIdx);
+    }, 4500);
+  }
   function playItem(it, list, idx) {
     current = it; queue = list || [it]; qIdx = idx || 0; lyricsText = ''; lyricsLines = [];
     var stt = stats(); stt.plays = (stt.plays || 0) + 1; store('cafezeira_stats', stt);
@@ -2637,7 +2709,7 @@
     logEvent('player', 'Tocando: ' + it.name + (it.sub ? ' · ' + it.sub : ''));
     fetchLyrics(it);
     if (it.kind === 'radio' || it.url) {
-      resolving = false; audio.src = it.url; audio.play(); playing = true;
+      resolving = false; startAudio(it.url, it);
       if (it.videoUrl) startCanvas(it.videoUrl, it);
       updateMini(); go('now'); prefetchNext(); return;
     }
@@ -2645,7 +2717,7 @@
       var pf = it._prefetch; it._prefetch = null;
       resolving = false; it.videoId = pf.videoId; it.ytTitle = pf.title;
       if (pf.bitrate) it.bitrate = Math.round(pf.bitrate / 1000);
-      audio.src = pf.url; audio.play(); playing = true;
+      startAudio(pf.url, it);
       startCanvas(pf.videoUrl, it); updateMini(); go('now'); prefetchNext(); return;
     }
     if (!ext().yt) {
@@ -2665,14 +2737,14 @@
         }
         it.videoId = res.videoId; it.ytTitle = res.title;
         if (res.bitrate) it.bitrate = Math.round(res.bitrate / 1000);
-        audio.src = res.url; audio.play(); playing = true;
+        startAudio(res.url, it);
         startCanvas(res.videoUrl, it);
         if (tab === 'now') renderNow(); updateMini(); prefetchNext();
       });
     };
     if (it.ytCand) ytStream(it.ytCand, function (st) {
       if (current !== it) return;
-      if (st) { resolving = false; it.ytTitle = it.ytCand.title; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); audio.src = st.url; audio.play(); playing = true; startCanvas(st.videoUrl, it); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
+      if (st) { resolving = false; it.ytTitle = it.ytCand.title; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); startAudio(st.url, it); startCanvas(st.videoUrl, it); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
       else startResolve();
     }); else startResolve();
   }
@@ -2753,8 +2825,13 @@
   function act(el) {
     var a = el.getAttribute('data-act'), id = el.getAttribute('data-id');
     if (a === 'welcome-spotify') { logEvent('login', 'Escolheu Entrar no Spotify na tela inicial'); setPref('source', 'spotify'); setPref('onboarded', true); spConnect(); }
-    else if (a === 'welcome-youtube') { logEvent('app', 'Escolheu usar YouTube sem login'); setPref('source', 'youtube'); setPref('onboarded', true); searchMode = 'music'; go('home'); }
+    else if (a === 'welcome-youtube') { logEvent('app', 'Escolheu usar YouTube sem login'); setPref('source', 'youtube'); searchMode = 'music'; if (prefs().onboarded) go('home'); else renderSetup(2); }
     else if (a === 'welcome-skip') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); go('home'); }
+    else if (a === 'setup-next') renderSetup(+id || 2);
+    else if (a === 'setup-theme') { setPref('theme', id); applyTheme(); renderSetup(2); }
+    else if (a === 'setup-lyric') { setPref('lyricBig', !prefs().lyricBig); renderSetup(2); }
+    else if (a === 'setup-ext') { setExt(id, !ext()[id]); renderSetup(3); }
+    else if (a === 'setup-finish') { setPref('onboarded', true); if (!prefs().source) setPref('source', 'youtube'); logEvent('app', 'Setup concluído · abrindo o Cafezeira'); go('home'); }
     else if (a === 'source-choose') renderWelcome();
     else if (a === 'tab') go(id);
     else if (a === 'hero-open') {
