@@ -269,3 +269,68 @@ body.theme-natal .ext-btn{background:#1DB954}
 #np-panel.lyric-big{font-size:38px;line-height:1.55}
 #np-panel.lyric-big .lyr.cur{font-size:44px}
 body.eco #canvas-video,body.eco #backdrop-img{display:none}
+
+/* v0.12.0 interface bonita, registro visivel, seek 10s */
+.welcome-hero{margin:22px 72px 26px;padding:38px 46px;border-radius:28px;overflow:hidden;
+ background:-webkit-linear-gradient(135deg,rgba(29,185,84,.34),rgba(255,45,120,.22) 55%,rgba(255,209,102,.20));
+ background:linear-gradient(135deg,rgba(29,185,84,.34),rgba(255,45,120,.22) 55%,rgba(255,209,102,.20));
+ border:2px solid rgba(255,255,255,.20);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.welcome-logo{float:left;width:210px;height:210px;border-radius:50%;text-align:center;position:relative;
+ background:-webkit-linear-gradient(160deg,#1DB954,#0d3b22);background:linear-gradient(160deg,#1DB954,#0d3b22);
+ border:6px solid rgba(255,255,255,.85);box-shadow:0 0 0 6px rgba(255,209,102,.55),0 18px 44px rgba(0,0,0,.5)}
+.wl-cup{display:block;font-size:104px;line-height:196px;color:#fff}
+.wl-note{position:absolute;right:18px;top:18px;width:58px;height:58px;line-height:58px;border-radius:50%;
+ background:#FFD166;color:#07150d;font-size:36px;font-weight:bold}
+.welcome-txt{float:left;margin-left:48px;width:1420px}
+.welcome-k{font-size:24px;font-weight:bold;letter-spacing:4px;color:#FFD166}
+.welcome-t{font-size:76px;font-weight:bold;margin-top:10px}
+.welcome-s{font-size:30px;line-height:1.45;color:rgba(255,255,255,.92);margin-top:14px;width:1320px}
+.welcome-status{margin-top:22px;display:inline-block;background:rgba(0,0,0,.42);border:2px solid rgba(255,255,255,.25);
+ border-radius:999px;padding:14px 28px;font-size:26px;font-weight:600}
+.status-dot{display:inline-block;width:18px;height:18px;border-radius:50%;background:#FFD166;margin-right:14px}
+.status-dot.ok{background:#1DB954;box-shadow:0 0 16px 4px rgba(29,185,84,.65)}
+.connectrow{margin:0 72px;white-space:nowrap}
+.connectcard{width:560px;min-height:330px;margin-right:24px;white-space:normal;border:2px solid rgba(255,255,255,.16);
+ box-shadow:0 18px 44px rgba(0,0,0,.42)}
+.connectcard:last-child{margin-right:0}
+.connectcard.settings-card{background:-webkit-linear-gradient(150deg,#243447,#101820);background:linear-gradient(150deg,#243447,#101820)}
+.cc-badge{width:96px;height:96px;border-radius:50%;text-align:center;line-height:96px;font-size:48px;color:#fff;
+ border:4px solid rgba(255,255,255,.85);margin-bottom:24px;position:relative}
+.cc-badge-sp{background:#1DB954}
+.cc-badge-yt{background:#FF0033}
+.cc-badge-set{background:#2D9CDB}
+.cc-wave{display:block;height:9px;border-radius:99px;background:#07150d;margin:0 auto}
+.cc-badge-sp .cc-wave{width:56px;margin-top:30px}
+.cc-badge-sp .w2{width:46px;margin-top:9px}
+.cc-badge-sp .w3{width:34px;margin-top:9px}
+.cc-t{font-size:42px}
+.cc-s{font-size:26px;min-height:118px}
+.cc-btn{display:inline-block;margin-top:18px;background:#fff;color:#111;border-radius:999px;
+ padding:14px 34px;font-size:26px;font-weight:bold}
+.connectcard.focused{transform:scale(1.035)}
+.welcome-bottom{margin:26px 72px 8px;overflow:hidden}
+.welcome-bottom .logpanel{float:left;width:1120px;margin:0}
+.welcome-bottom .welcome-skip{float:left;width:620px;margin:0 0 0 24px;min-height:210px}
+.logpanel{margin:18px 72px;background:rgba(0,0,0,.52);border:2px solid rgba(255,209,102,.45);
+ border-radius:20px;padding:22px 28px}
+.logpanel-t{font-size:27px;font-weight:bold;color:#FFD166;margin-bottom:12px}
+.logpanel-full{margin:18px 72px 22px}
+.logrow{font-size:24px;line-height:1.45;color:rgba(255,255,255,.92);padding:7px 0;
+ border-bottom:1px solid rgba(255,255,255,.10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logrow:last-child{border-bottom:0}
+.logt{color:#8A8A8E;font-weight:bold;margin-right:18px}
+.logk{display:inline-block;min-width:92px;text-align:center;border-radius:999px;padding:2px 12px;margin-right:18px;
+ background:rgba(255,255,255,.14);color:#FFD166;font-size:20px;font-weight:bold}
+.log-erro .logk{background:rgba(255,59,48,.35);color:#FFD7D4}
+.log-login .logk{background:rgba(29,185,84,.35);color:#D8FFE6}
+.log-update .logk{background:rgba(45,156,219,.35);color:#D9F0FF}
+#toast{position:fixed;left:50%;bottom:150px;margin-left:-260px;width:520px;text-align:center;z-index:80;
+ background:rgba(0,0,0,.88);border:3px solid #FFD166;color:#fff;border-radius:999px;
+ padding:20px 30px;font-size:32px;font-weight:bold;opacity:0}
+#toast.show{opacity:1}
+.tbtn.seekbtn{width:96px;height:96px;line-height:1;padding-top:20px;vertical-align:middle}
+.seek-ico{display:block;font-size:40px;line-height:42px}
+.seek-num{display:block;font-size:24px;font-weight:bold;line-height:28px}
+#np-transport .tbtn{vertical-align:middle}
+.pair-info .logpanel{margin:24px 0 0;width:980px}
+body.theme-cafezitos .welcome-hero{border-color:rgba(255,209,102,.55)}
