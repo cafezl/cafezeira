@@ -1,11 +1,11 @@
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "released": "2026-12-23",
-  "notes": "Abre direto nas músicas do Spotify igual ao Revera, tela inicial Conectar Spotify ou Usar YouTube, sem anúncio, até 320 kbps, tema Natal e Configurações fáceis.",
+  "notes": "Auditoria completa: video de fundo as vezes (Canvas), capa grande desfocada, letra com reserva, -10s/+10s, volume, fila editavel, playlists locais e enviar ao Spotify, seguir artista, pre-carrega a proxima, compartilhar por QR. Sem anuncio, ate 320 kbps quando a fonte permite.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "33c7f948c312cebfbac3edd8eb77a43e39e42cf61b73a047252be4582d0dbb16",
-  "cssSha256": "cd1f2d90d9992748cf9656484a87e817d7bc9b56a07b0fc16e804f60fa34da79",
+  "codeSha256": "22cdc3af9873a311bc97d76cabd862abe5f9e5f631d3c07e5d90c6da51d7af16",
+  "cssSha256": "f088d5ff3348b62b432bbde83d4ee11896a832fefd31af12fcc4139a413247c0",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

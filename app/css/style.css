@@ -260,3 +260,12 @@ body.theme-natal .ext-btn{background:#1DB954}
 .prev-natal{background:-webkit-linear-gradient(160deg,#07150d,#2b0d12);background:linear-gradient(160deg,#07150d,#2b0d12)}
 .prev-natal .tp-tab{background:rgba(255,209,102,.30)}
 .prev-natal .tp-cover{background:-webkit-linear-gradient(135deg,#1DB954,#FF3B30);background:linear-gradient(135deg,#1DB954,#FF3B30)}
+
+/* v0.9.0 canvas video fundo, capa desfocada, letra grande */
+#canvas-video{position:fixed;top:0;left:0;width:1920px;height:1080px;object-fit:cover;z-index:0;opacity:.42}
+#backdrop{z-index:0;overflow:hidden}
+#backdrop-img{width:1920px;height:1080px;object-fit:cover;opacity:.34}
+#topbar,#page,#syncbadge{z-index:20}
+#np-panel.lyric-big{font-size:38px;line-height:1.55}
+#np-panel.lyric-big .lyr.cur{font-size:44px}
+body.eco #canvas-video,body.eco #backdrop-img{display:none}
