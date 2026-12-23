@@ -1,11 +1,11 @@
 {
-  "version": "0.18.0",
+  "version": "0.19.0",
   "released": "2026-12-23",
-  "notes": "Qualidade MAXIMA sempre: procura a melhor fonte entre candidatos (Opus se a TV tocar). 320 kbps so quando a fonte entrega; YouTube costuma entregar 128-160, entao 139 e da fonte, nao teto do app. YouTube vira o RECOMENDADO (sem login/Premium). Playlists do YouTube aparecem no Inicio, Biblioteca e lateral (suas por QR/link + populares) ao lado das do Spotify. Cartoes Smart Hub atualizam pelo preview.json remoto sem CMD; pacote antigo sem use.preview pede instalar o .wgt uma vez.",
+  "notes": "Login puxa playlists automaticamente: Spotify (API quando liberada) + publicas salvas + YouTube salvas/populares, tudo junto. Sem Premium do dono, privadas/curtidas do Spotify seguem bloqueadas pela API; YouTube sem login puxa salvas/populares. Capa/hero fundo preto OLED, imagem contida sem esticar. Cartoes Smart Hub agora PNG 640x360 preto (SVG nao aparecia): instalar o .wgt v0.19.0 uma vez pelo PC p/ cartoes/icone; depois atualiza sozinho.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
-  "codeSha256": "9b6ec726d0bb8e0154e2eae5c872d373a587d5e2c3cb6c293d45b7e92dc6abbd",
-  "cssSha256": "6ec0cfebfbcfbaeab90cbe79202bb36f8a0827e26265c54f0197cda80083b414",
+  "codeSha256": "f86f2233b3b91051e239dd7723ec1bf134b5a801645f671fdf560f87f9364a78",
+  "cssSha256": "d7032c1328e961577c699ad9c79058e91cb03bf9203ee796afcacb01f9b4e437",
   "requiresWgt": false,
   "wgtUrl": null,
   "minBaseVersion": "0.7.3"

@@ -1,4 +1,10 @@
-/* Cafezeira Tizen v0.18.0
+/* Cafezeira Tizen v0.19.0
+   v0.19.0: login puxa playlists automaticamente (Spotify via API quando
+   liberada + publicas salvas + YouTube salvas/populares, tudo junto no
+   Inicio/Biblioteca); capa/hero fundo preto OLED (#000), imagem contida
+   sem esticar (object-fit:contain). Cartoes Smart Hub: preview.json com
+   PNG 640x360 preto OLED (SVG nao aparece na TV 2017) - exige instalar
+   o .wgt v0.19.0 uma vez (config/icone nao mudam por auto-update).
    v0.18.0: qualidade MAXIMA sempre (procura a melhor fonte entre os
    candidatos/instancias, inclui Opus se a TV tocar; 320 kbps so quando
    a fonte entrega - YouTube costuma entregar ~128-160). YouTube vira o
@@ -93,7 +99,7 @@
   var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
-  var APP_VERSION = '0.18.0';
+  var APP_VERSION = '0.19.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -1032,6 +1038,21 @@
       });
     })();
   }
+  /* Login = puxar TUDO sozinho: Spotify (API se liberada), publicas
+     salvas e YouTube salvas, sem apertar mais nada. Honesto: sem
+     Premium do dono a API do Spotify bloqueia privadas/curtidas;
+     YouTube nao tem login aqui, entao puxa as salvas + populares. */
+  function autoPullAllPlaylists(why) {
+    logEvent('sync', 'Puxando playlists automaticamente (' + (why || 'login') + '): Spotify + YouTube…');
+    if (spConnected()) syncSpotify(true);
+    refreshPublicPlaylists(function (n) { if (n) logEvent('sync', n + ' playlist(s) publica(s) do Spotify atualizada(s)'); });
+    var ids = ytPlaylists().map(function (x) { return x.ytPlaylistId; }).filter(Boolean);
+    if (ids.length) importYtPlaylists(ids, function (n) {
+      logEvent('sync', n + ' playlist(s) do YouTube atualizada(s) automaticamente');
+      rerenderPreservingFocus();
+    });
+    fetchYtPlaylistsPopular();
+  }
   function openYtPlaylist(pl) {
     stopPoll(); tab = 'library'; renderTabs();
     if (pl.tracks && pl.tracks.length) {
@@ -1233,7 +1254,7 @@
   function heroHtml() {
     var feat = current || recents()[0] || favs()[0] || null;
     var img = feat && feat.img ? '<img class="hero-img" src="' + esc(feat.img) + '" onerror="this.style.display=\'none\'">' : '';
-    return '<div class="hero" style="' + seedGrad(feat ? feat.name : 'Cafezeira') + '">' + img +
+    return '<div class="hero" style="background:#000">' + img +
       '<div class="hero-txt"><div class="hero-k">☕ Cafezeira</div>' +
       '<div class="hero-t">' + esc(feat ? feat.name : 'Sua música na TV, sem esperar') + '</div>' +
       '<div class="hero-s">' + esc(feat ? (feat.sub || '') : 'Spotify, YouTube, rádio ao vivo e letras — direto nesta TV') + '</div></div></div>';
@@ -1363,7 +1384,7 @@
       feat.kind === 'album' ? 'Álbum' : feat.kind === 'artist' ? 'Artista' : 'Tocando pra você';
     var meta = feat ? ((feat.sub || '') + (feat.count ? ' · ' + feat.count + ' músicas' : '')) :
       'Spotify, YouTube e rádio · sem anúncio';
-    return '<div class="tv-hero foc" data-act="hero-open" style="' + seedGrad(feat ? feat.name : 'Cafezeira Spotify TV') + '">' +
+    return '<div class="tv-hero foc" data-act="hero-open" style="background:#000">' +
       (feat && feat.img ? '<img class="tv-hero-img" src="' + esc(bigImg(feat)) + '" onerror="this.style.display=\'none\'">' : '') +
       '<div class="tv-hero-shade"></div>' +
       '<div class="tv-hero-txt"><div class="hero-k">' + esc(kind) + '</div>' +
@@ -2184,9 +2205,10 @@
       spExchange({ grant_type: 'authorization_code', code: code, redirect_uri: redirect,
           client_id: sp().clientId, code_verifier: sp().pkceVerifier },
         function () {
-          logEvent('login', spBlocked() ? 'Login entrou, mas API bloqueada sem Premium · modo sem API' : 'Login Spotify conectado com sucesso');
-          if (spBlocked()) renderSpSetup('Entrou, mas a API está bloqueada sem Premium do dono do app. Modo sem API ligado: YouTube, rádio e cache funcionam.');
-          else { setPref('source', 'spotify'); setPref('onboarded', true); syncSpotify(false); go('home'); }
+          logEvent('login', spBlocked() ? 'Login entrou, mas API bloqueada sem Premium · puxando publicas + YouTube' : 'Login Spotify conectado · puxando todas as playlists');
+          setPref('onboarded', true);
+          if (!spBlocked()) setPref('source', 'spotify');
+          go('home'); autoPullAllPlaylists('login Spotify');
         },
         function (status, d) {
           if (spIsBlock(status, d)) { spMarkBlocked(); renderSpSetup('O Spotify bloqueou o app sem Premium do dono. Modo sem API: use Buscar → Música · YouTube e rádio.'); }
@@ -2566,7 +2588,7 @@
     else if (a === 'open-artist') { var l4 = lists[el.getAttribute('data-list')] || []; var j4 = +el.getAttribute('data-idx'); if (l4[j4]) openArtist(l4[j4]); }
     else if (a === 'shuffle') { shuffle = !shuffle; renderNow(); }
     else if (a === 'repeat') { repeatMode = (repeatMode + 1) % 3; renderNow(); }
-    else if (a === 'sync-now') { refreshPublicPlaylists(); syncSpotify(true); }
+    else if (a === 'sync-now') { autoPullAllPlaylists('manual'); }
     else if (a === 'update-now') { applyUpdate(); }
     else if (a === 'update-check') { updateMsg = 'Procurando atualização…'; renderSettings(); checkUpdate(true); }
     else if (a === 'update-dismiss') { if (updateInfo) store('cafezeira_update_dismissed', updateInfo.version); renderUpdateBanner(); }
