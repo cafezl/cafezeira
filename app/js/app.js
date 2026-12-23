@@ -1,4 +1,4 @@
-/* Cafezeira Tizen v0.5.0 - inspirado no Revera, autoria cafezl.
+/* Cafezeira Tizen v0.6.0 - inspirado no Revera, autoria cafezl.
    ES5 puro p/ Chromium M47 (Samsung MU6100 2017, Tizen 3.0).
    Extensoes: Spotify (OAuth no celular, biblioteca/playlists), equivalente
    YouTube/YT Music sem DRM (Piped/Invidious), Radio Browser, LRCLIB.
@@ -16,8 +16,8 @@
     { id: 'home', label: 'Início' },
     { id: 'library', label: 'Biblioteca' },
     { id: 'search', label: 'Buscar' },
-    { id: 'now', label: 'Tocando agora' },
     { id: 'ext', label: 'Extensões' },
+    { id: 'now', label: 'Tocando agora' },
     { id: 'settings', label: 'Configurações' }
   ];
   var tab = 'home', fromTab = 'home', backFn = null;
@@ -25,6 +25,7 @@
   var panelMode = 'lyrics', lyricsText = '', lyricsLines = [], sleepMin = 0, sleepTimer = null;
   var shuffle = false, repeatMode = 0, syncTimer = null, followTimer = null, followLastId = '', syncRunning = false;
   var searchText = '', searchResults = [], searchMode = 'music', homeCache = null;
+  var extView = 'store', extQuery = '', inputText = '', inputAct = '', extMsg = '';
   var lists = {}, pollTimer = null;
   var GRAD = [['#a85a4e','#6b6a35'],['#8f4a4a','#4a5a61'],['#94456b','#5c5c5c'],['#6d4a7a','#4f423c'],
     ['#5e4a8f','#8f4a32'],['#4a558f','#8f6426'],['#3d6b8f','#8f7a26'],['#357a8f','#7a7a35'],
@@ -37,7 +38,7 @@
   function keyOf(it) { return it.spotifyId || it.videoId || it.url || it.name; }
   function isFav(it) { var f = favs(), i; for (i = 0; i < f.length; i++) if (keyOf(f[i]) === keyOf(it)) return true; return false; }
   function ext() { var e = store('cafezeira_ext') || {}; return { spotify: e.spotify !== false, yt: e.yt !== false, radio: e.radio !== false, lyrics: e.lyrics !== false, sync: e.sync !== false, follow: !!e.follow, automix: e.automix !== false, snaptube: e.snaptube !== false }; }
-  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 320, accent: e.accent || 'rosa', theme: e.theme || 'cafezeira' }; }
+  function prefs() { var e = store('cafezeira_prefs') || {}; return { syncMin: e.syncMin == null ? 5 : e.syncMin, quality: e.quality || 320, accent: e.accent || 'rosa', theme: e.theme || 'cafezeira', eco: !!e.eco }; }
   function setPref(k, v) { var e = prefs(); e[k] = v; store('cafezeira_prefs', e); }
   function setExt(k, v) { var e = ext(); e[k] = v; store('cafezeira_ext', e); homeCache = null; }
   function seedGrad(name) {
@@ -64,6 +65,8 @@
     x.send(body || null);
   }
   function xhr(url, ok, fail) { xhr2('GET', url, null, null, function (d) { ok(d); }, function () { fail(); }); }
+  function xhrFast(url, ms, ok, fail) { var done=false; var t=setTimeout(function(){ if(!done){done=true; fail();} }, ms);
+    xhr2('GET', url, null, null, function(d){ if(!done){done=true; clearTimeout(t); ok(d);} }, function(){ if(!done){done=true; clearTimeout(t); fail();} }); }
   function form(obj) { var p = [], k; for (k in obj) if (obj.hasOwnProperty(k)) p.push(encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])); return p.join('&'); }
 
   /* ---------- radio ---------- */
@@ -73,7 +76,7 @@
       sub: [s.country, (s.tags || '').split(',')[0]].join(' · ').replace(/^ · | · $/g, ''), bitrate: s.bitrate || 0 };
   }
   function fetchStations(qs, ok) {
-    xhr(RB + qs, function (list) {
+    xhrFast(RB + qs, 6000, function (list) {
       var out = [], i;
       for (i = 0; i < list.length; i++) { var st = toStation(list[i]); if (st.url && st.url.indexOf('https://') === 0 && st.name) out.push(st); }
       ok(out);
@@ -567,6 +570,29 @@
   }
 
   /* ================= telas ================= */
+  function heroHtml() {
+    var feat = current || recents()[0] || favs()[0] || null;
+    var img = feat && feat.img ? '<img class="hero-img" src="' + esc(feat.img) + '" onerror="this.style.display=\'none\'">' : '';
+    return '<div class="hero" style="' + seedGrad(feat ? feat.name : 'Cafezeira') + '">' + img +
+      '<div class="hero-txt"><div class="hero-k">☕ Cafezeira</div>' +
+      '<div class="hero-t">' + esc(feat ? feat.name : 'Sua música na TV, sem esperar') + '</div>' +
+      '<div class="hero-s">' + esc(feat ? (feat.sub || '') : 'Spotify, YouTube, rádio ao vivo e letras — direto nesta TV') + '</div></div></div>';
+  }
+  function skeletonHtml() {
+    if (prefs().eco) return '<div class="loading">Carregando prateleiras…</div>';
+    var h = '<div class="shelf"><div class="shelf-title">Carregando…</div><div class="row">', i;
+    for (i = 0; i < 6; i++) h += '<div class="skel"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>';
+    return h + '</div></div>';
+  }
+  function homeFallbackHtml() {
+    return shelfHtml('Tocadas recentemente', recents(), 'recent') +
+      shelfHtml('Favoritos', favs(), 'fav') +
+      '<div class="shelf"><div class="shelf-title">Comece por aqui</div><div class="row">' +
+      '<div class="shortcut foc" data-act="tab" data-id="search"><div class="sc-ico">🔎</div><div class="card-name">Buscar música</div><div class="card-sub">YouTube, Spotify e rádio</div></div>' +
+      '<div class="shortcut foc" data-act="tab" data-id="library"><div class="sc-ico">🎵</div><div class="card-name">Biblioteca</div><div class="card-sub">Playlists, curtidas e downloads</div></div>' +
+      '<div class="shortcut foc" data-act="tab" data-id="ext"><div class="sc-ico">🧩</div><div class="card-name">Extensões</div><div class="card-sub">Loja e instaladas</div></div>' +
+      '</div></div>';
+  }
   function renderHome() {
     var e = ext();
     var head = '<div class="greet">' + greeting() + '</div><div class="greet-sub">Cafezeira' +
@@ -581,21 +607,31 @@
         shelfHtml('Artistas que você mais ouve', c.topArtists, 'sp-artists');
       if (!spHtml) spHtml = '<div class="loading">Sincronizando sua biblioteca do Spotify…</div>';
     }
-    page.innerHTML = head + '<div id="home-sp">' + spHtml + '</div><div id="home-main">' +
-      (homeCache || '<div class="loading">Carregando prateleiras…</div>') + '</div>';
-    focusFirst('.card') || focusFirst('.tab.active');
+    /* Nunca tela branca: hero + cache local na hora; skeleton no maximo
+       2,5s e ja cai para atalhos/recentes se a rede demorar. */
+    var instant = homeCache || homeFallbackHtml();
+    page.innerHTML = head + heroHtml() + '<div id="home-sp">' + spHtml + '</div><div id="home-main">' +
+      (homeCache ? homeCache : instant + skeletonHtml()) + '</div>';
+    focusFirst('.card') || focusFirst('.shortcut') || focusFirst('.tab.active');
     syncIfStale();
-    if (homeCache || !e.radio) { if (!e.radio) document.getElementById('home-main').innerHTML = shelfHtml('Tocadas recentemente', recents(), 'recent'); return; }
-    var done = 0, parts = {};
+    if (homeCache) return;
+    if (!e.radio) { homeCache = homeFallbackHtml(); var el0 = document.getElementById('home-main'); if (el0) el0.innerHTML = homeCache; return; }
+    var done = 0, parts = {}, settled = false;
+    var fallbackTimer = setTimeout(function () {
+      if (settled) return; settled = true;
+      var el = document.getElementById('home-main');
+      if (el && tab === 'home') el.innerHTML = homeFallbackHtml();
+    }, 2500);
     function finish() {
       if (++done < 3) return;
+      settled = true; clearTimeout(fallbackTimer);
       var h = shelfHtml('Tocadas recentemente', recents(), 'recent') +
         shelfHtml('Rádios em destaque no Brasil', parts.br || [], 'br') +
         shelfHtml('Sertanejo e moda de viola', parts.sert || [], 'sert') +
         shelfHtml('Rock e pop', parts.rock || [], 'rock');
-      homeCache = h || '<div class="empty">Sem conexão com o catálogo de rádios.<br>Verifique a internet da TV e volte ao Início.</div>';
+      homeCache = (parts.br && parts.br.length) ? h : homeFallbackHtml();
       var el = document.getElementById('home-main');
-      if (el && tab === 'home') { el.innerHTML = homeCache; if (!document.querySelector('.card.focused')) focusFirst('.card'); }
+      if (el && tab === 'home') { el.innerHTML = homeCache; if (!document.querySelector('.card.focused,.shortcut.focused')) focusFirst('.card') || focusFirst('.shortcut'); }
     }
     fetchStations('&country=Brazil', function (l) { parts.br = l; finish(); });
     fetchStations('&country=Brazil&tag=sertanejo', function (l) { parts.sert = l; finish(); });
@@ -742,39 +778,177 @@
       '<div class="ext-status">' + (on ? 'Ativa · Em execução' : 'Desativada') + (extra ? ' · ' + esc(extra) : '') + '</div>' +
       '<div class="ext-desc">' + esc(desc) + '</div><div class="tags">' + tags + '</div></div>';
   }
-  function renderExt() {
+  function extCatalog() {
     var e = ext(), s = sp();
-    page.innerHTML = '<div class="greet">Extensões</div><div class="greet-sub">Fontes e integrações do Cafezeira</div><div class="extgrid">' +
-      extCard('spotify', 'Spotify — Cafezeira Pro', 'cafezl', 'v1.0',
-        'Suas playlists, curtidas e mais ouvidas do Spotify na TV. Login pelo celular com código/QR, sem digitar senha aqui. A reprodução busca a mesma música no YouTube (sem DRM), igual ao Melzo.',
-        '<span>#spotify</span><span>#playlists</span><span>#biblioteca</span>', e.spotify,
-        spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado') +
-      extCard('yt', 'YouTube Music equivalente', 'cafezl', 'v1.0',
-        'Toca o áudio equivalente do YouTube/YT Music via instâncias públicas Piped/Invidious, sem login e sem DRM. Se uma instância cair, tenta a próxima.',
-        '<span>#youtube-music</span><span>#streaming</span>', e.yt, '') +
-      extCard('radio', 'Rádio ao vivo', 'Radio Browser', 'v1.0',
-        'Rádios do Brasil e do mundo em HTTPS, prateleiras por gênero e busca por nome.',
-        '<span>#radio</span><span>#ao-vivo</span>', e.radio, '') +
-      extCard('sync', 'Sincronização Spotify', 'cafezl', 'v1.0',
-        'Mantém playlists, curtidas, mais ouvidas, recentes, álbuns e artistas sempre atualizados nesta TV, sozinho. Curtir aqui sincroniza de volta para o Spotify.',
-        '<span>#sync</span><span>#biblioteca</span>', e.sync, 'última ' + lastSyncStr()) +
-      extCard('follow', 'Seguir o Spotify', 'cafezl', 'v1.0',
-        'Espelha na TV o que está tocando no seu celular/PC: trocou a música lá, toca aqui pelo equivalente. Verificação a cada 15 segundos.',
-        '<span>#spotify-connect</span><span>#espelho</span>', e.follow, '') +
-      extCard('automix', 'AutoMix — fila inteligente', 'cafezl', 'v1.0',
-        'Quando a fila acaba, continua com músicas do mesmo artista para não parar o som.',
-        '<span>#automix</span><span>#fila</span>', e.automix, '') +
-      extCard('snaptube', 'SnapTube — baixar música', 'cafezl', 'v1.0',
-        'Baixa o equivalente da música tocando, na melhor qualidade disponível (até 320 kbps): salva em Downloads na Biblioteca e mostra QR para baixar também no celular.',
-        '<span>#download</span><span>#320kbps</span><span>#offline</span>', e.snaptube, downloads().length + ' baixadas') +
-      extCard('lyrics', 'Letras sincronizadas', 'LRCLIB', 'v1.0',
-        'Letra da música tocando no painel do Tocando agora.',
-        '<span>#letras</span>', e.lyrics, '') +
-      '</div>' +
-      (e.spotify ? '<div class="setrow foc" data-act="sp-setup"><div class="t">' +
-        (spConnected() ? 'Conta Spotify conectada' : 'Conectar Spotify') + '</div><div class="s">' +
-        (spConnected() ? 'Ver conta, reconectar ou desconectar' : 'Parear pelo celular com QR/código') + '</div></div>' : '');
-    focusFirst('.toggle');
+    return [
+      { id: 'spotify', name: 'Spotify — Cafezeira Pro', author: 'cafezl', version: 'v1.0', on: e.spotify,
+        desc: 'Suas playlists, curtidas e mais ouvidas do Spotify na TV. Login pelo celular com QR, sem digitar senha aqui. A reprodução busca a mesma música no YouTube (sem DRM).',
+        tags: '<span>#spotify</span><span>#playlists</span><span>#biblioteca</span>',
+        extra: spConnected() ? 'conectado' + (s.user ? ' como ' + s.user : '') : 'não conectado' },
+      { id: 'yt', name: 'YouTube Music equivalente', author: 'cafezl', version: 'v1.0', on: e.yt,
+        desc: 'Toca o áudio equivalente do YouTube/YT Music via instâncias públicas Piped/Invidious, sem login e sem DRM. Se uma instância cair, tenta a próxima.',
+        tags: '<span>#youtube-music</span><span>#streaming</span>', extra: '' },
+      { id: 'radio', name: 'Rádio ao vivo', author: 'Radio Browser', version: 'v1.0', on: e.radio,
+        desc: 'Rádios do Brasil e do mundo em HTTPS, prateleiras por gênero e busca por nome.',
+        tags: '<span>#radio</span><span>#ao-vivo</span>', extra: '' },
+      { id: 'sync', name: 'Sincronização Spotify', author: 'cafezl', version: 'v1.0', on: e.sync,
+        desc: 'Mantém playlists, curtidas, mais ouvidas, recentes, álbuns e artistas sempre atualizados nesta TV, sozinho. Curtir aqui sincroniza de volta para o Spotify.',
+        tags: '<span>#sync</span><span>#biblioteca</span>', extra: 'última ' + lastSyncStr() },
+      { id: 'follow', name: 'Spotify Connect e controle pelo celular', author: 'cafezl', version: 'v1.0', on: e.follow,
+        desc: 'Sincroniza a reprodução com a sua conta para você controlar a TV pelo celular no Wi-Fi: trocou a música lá, toca aqui pelo equivalente.',
+        tags: '<span>#spotify-connect</span><span>#celular</span>', extra: '' },
+      { id: 'automix', name: 'AutoMix — músicas parecidas', author: 'cafezl', version: 'v1.0', on: e.automix,
+        desc: 'Quando a playlist ou o álbum acaba, continua tocando músicas parecidas para não parar o som.',
+        tags: '<span>#automix</span><span>#fila</span>', extra: '' },
+      { id: 'snaptube', name: 'SnapTube — baixar música', author: 'cafezl', version: 'v1.0', on: e.snaptube,
+        desc: 'Baixa o equivalente da música tocando, na melhor qualidade disponível (até 320 kbps): salva em Downloads na Biblioteca e mostra QR para baixar também no celular.',
+        tags: '<span>#download</span><span>#320kbps</span><span>#offline</span>', extra: downloads().length + ' baixadas' },
+      { id: 'lyrics', name: 'Letras sincronizadas', author: 'LRCLIB', version: 'v1.0', on: e.lyrics,
+        desc: 'Letra da música tocando no painel do Tocando agora, linha a linha.',
+        tags: '<span>#letras</span>', extra: '' }
+    ];
+  }
+  function communityExts() { return store('cafezeira_ext_community') || []; }
+  function saveCommunity(list) { store('cafezeira_ext_community', list); }
+  function extStoreCard(x) {
+    var installed = x.community ? !!x.installed : true;
+    return '<div class="extcard"><div class="ext-head"><div class="ext-icon" style="' + seedGrad(x.name) + '">🧩</div>' +
+      '<div class="ext-meta"><div class="ext-name">' + esc(x.name) + '</div>' +
+      '<div class="ext-author">por ' + esc(x.author || 'comunidade') + ' · <span class="badge">' + esc(x.version || 'comunidade') + '</span></div></div>' +
+      (x.community
+        ? '<div class="ext-btn foc' + (installed ? ' done' : '') + '" data-act="ext-install" data-id="' + esc(x.id) + '">' + (installed ? 'Instalada ✓' : 'Instalar') + '</div>'
+        : '<div class="ext-btn done">Instalada ✓</div>') +
+      '</div><div class="ext-desc">' + esc(x.desc || '') + '</div><div class="tags">' + (x.tags || '<span>#comunidade</span>') + '</div></div>';
+  }
+  function renderExt() {
+    var e = ext();
+    var seg = '<div class="segmented">' +
+      '<div class="seg foc' + (extView === 'store' ? ' on' : '') + '" data-act="ext-view" data-id="store">Loja</div>' +
+      '<div class="seg foc' + (extView === 'installed' ? ' on' : '') + '" data-act="ext-view" data-id="installed">Instaladas</div></div>';
+    var h = '<div class="greet">Extensões</div>' + seg +
+      '<div class="ext-search foc" data-act="ext-search">🔎&nbsp; ' + (extQuery ? esc(extQuery) : 'Pesquisar extensões') + '</div>';
+    if (extMsg) h += '<div class="notice">' + esc(extMsg) + '</div>';
+    if (extView === 'installed') {
+      var cat = extCatalog(), i, cards = '';
+      for (i = 0; i < cat.length; i++)
+        if (!extQuery || norm(cat[i].name + ' ' + cat[i].desc).indexOf(norm(extQuery)) >= 0)
+          cards += extCard(cat[i].id, cat[i].name, cat[i].author, cat[i].version, cat[i].desc, cat[i].tags, cat[i].on, cat[i].extra);
+      var comm = communityExts();
+      for (i = 0; i < comm.length; i++) if (comm[i].installed)
+        cards += extCard('community:' + comm[i].id, comm[i].name, comm[i].author, comm[i].version || 'comunidade',
+          comm[i].desc || 'Extensão da comunidade adicionada por você.', '<span>#comunidade</span>', comm[i].on !== false, comm[i].repo || '');
+      h += '<div class="extgrid">' + (cards || '<div class="empty">Nenhuma extensão instalada com esse nome.</div>') + '</div>' +
+        (e.spotify ? '<div class="setrow foc" data-act="sp-setup"><div class="t">' +
+          (spConnected() ? 'Conta Spotify conectada' : 'Conectar Spotify') + '</div><div class="s">' +
+          (spConnected() ? 'Ver conta, reconectar ou desconectar' : 'Parear pelo celular com QR') + '</div></div>' : '');
+      page.innerHTML = h; focusFirst('.toggle') || focusFirst('.seg.on');
+      return;
+    }
+    /* Loja, igual a foto do Revera, tudo em pt-BR */
+    var cat2 = extCatalog(), j, storeCards = '';
+    for (j = 0; j < cat2.length; j++)
+      if (!extQuery || norm(cat2[j].name + ' ' + cat2[j].desc).indexOf(norm(extQuery)) >= 0) storeCards += extStoreCard(cat2[j]);
+    var comm2 = communityExts();
+    for (j = 0; j < comm2.length; j++)
+      if (!extQuery || norm(comm2[j].name + ' ' + (comm2[j].desc || '')).indexOf(norm(extQuery)) >= 0)
+        storeCards += extStoreCard({ id: comm2[j].id, name: comm2[j].name, author: comm2[j].author,
+          version: comm2[j].version, desc: comm2[j].desc, community: true, installed: comm2[j].installed });
+    h += '<div class="ext-about"><div class="ext-about-t">O que são extensões?</div>' +
+      '<p>As extensões acrescentam ao Cafezeira o que ele não faz sozinho: letras de outras fontes, de onde vem o áudio ou o download de uma música, ferramentas que usam sua conta Spotify. Cada uma roda separada e pede permissão antes de acessar seja o que for. Adicione um repositório para explorá-las ou instale um pacote em que você confie.</p>' +
+      '<div class="ext-how foc" data-act="ext-how">Como instalar extensões</div></div>' +
+      '<div class="ext-sec">No GitHub <span class="badge-community">Comunidade</span></div>' +
+      '<div class="ext-sec-sub">Repositórios públicos com o tópico <b>cafezeira-extension</b>, não revisados: cada um é de responsabilidade do seu autor.</div>' +
+      '<div id="ext-community"><div class="loading">Procurando na comunidade…</div></div>' +
+      '<div class="extgrid">' + storeCards + '</div>' +
+      '<div class="ext-sec">Outras formas de instalar</div>' +
+      '<div class="ext-sec-sub">O Cafezeira não verifica um repositório que você adicionar: o que instalar a partir dele é por sua conta e risco.</div>' +
+      '<div class="ext-actions">' +
+      '<div class="ext-action foc" data-act="ext-add-repo">Adicionar um repositório</div>' +
+      '<div class="ext-action foc" data-act="ext-add-file">Instalar a partir de um arquivo</div>' +
+      '<div class="ext-action foc" data-act="ext-add-addr">Instalar a partir de um endereço</div></div>';
+    page.innerHTML = h; focusFirst('.seg.on');
+    /* Comunidade com fallback rapido: nunca fica girando/tela vazia */
+    xhrFast('https://api.github.com/search/repositories?q=topic%3Acafezeira-extension&per_page=12', 4000,
+      function (d) {
+        var el = document.getElementById('ext-community'); if (!el || tab !== 'ext' || extView !== 'store') return;
+        var items = (d && d.items) || [], out = '', i2;
+        for (i2 = 0; i2 < items.length; i2++) {
+          var r = items[i2];
+          out += extStoreCard({ id: 'gh:' + r.full_name, name: r.name, author: r.owner ? r.owner.login : '',
+            version: 'GitHub', desc: r.description || r.full_name, community: true,
+            installed: communityExts().some(function (x) { return x.id === 'gh:' + r.full_name && x.installed; }) });
+        }
+        el.innerHTML = out ? '<div class="extgrid">' + out + '</div>'
+          : '<div class="ext-sec-sub">Ainda não há extensões da comunidade publicadas. As oficiais estão logo abaixo — ou adicione um repositório.</div>';
+      },
+      function () {
+        var el = document.getElementById('ext-community'); if (!el || tab !== 'ext' || extView !== 'store') return;
+        el.innerHTML = '<div class="ext-sec-sub">Não consegui falar com o GitHub agora. As extensões oficiais estão logo abaixo.</div>';
+      });
+  }
+  function renderTextInput(title, hint, actName) {
+    stopPoll(); backFn = function () { go('ext'); };
+    var h = '<div class="greet">' + esc(title) + '</div><div class="greet-sub">' + esc(hint) + '</div>' +
+      '<div id="search-box" class="wide-box">' + (inputText ? esc(inputText) : '<span class="ph">Digite com o controle…</span>') + '<span class="cursor">|</span></div><div id="kbd" class="kbd-wide">', i;
+    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789-._/:'.split('');
+    for (i = 0; i < chars.length; i++) h += '<div class="key foc" data-act="in-key" data-k="' + chars[i] + '">' + chars[i] + '</div>';
+    h += '<div class="key wide foc" data-act="in-key" data-k="DEL">Apagar</div>' +
+      '<div class="key wide foc" data-act="in-key" data-k="GO">Confirmar</div>' +
+      '<div class="key wide foc" data-act="tab" data-id="ext">Voltar</div></div>';
+    inputAct = actName;
+    page.innerHTML = h; focusFirst('.key');
+  }
+  function addCommunityExt(entry, msg) {
+    var list = communityExts().filter(function (x) { return x.id !== entry.id; });
+    entry.installed = true; entry.on = true; list.unshift(entry); saveCommunity(list);
+    extMsg = msg; extView = 'installed'; go('ext');
+  }
+  function confirmInput() {
+    var v = inputText.replace(/^\s+|\s+$/g, '');
+    if (inputAct === 'ext-search') { extQuery = v; extView = 'store'; go('ext'); return; }
+    if (!v) { extMsg = 'Digite algo primeiro.'; go('ext'); return; }
+    if (inputAct === 'ext-add-repo') {
+      var full = v.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/$/, '');
+      if (full.indexOf('/') < 0) { extMsg = 'Repositório no formato dono/nome.'; go('ext'); return; }
+      page.innerHTML = '<div class="greet">Adicionando repositório…</div><div class="loading">' + esc(full) + '</div>';
+      xhrFast('https://api.github.com/repos/' + full, 6000, function (r) {
+        if (!r || !r.full_name) { extMsg = 'Não achei esse repositório no GitHub.'; go('ext'); return; }
+        addCommunityExt({ id: 'gh:' + r.full_name, name: r.name, author: r.owner ? r.owner.login : '',
+          version: 'GitHub', desc: r.description || r.full_name, repo: r.full_name },
+          'Repositório ' + r.full_name + ' adicionado e instalado.');
+      }, function () { extMsg = 'Não consegui falar com o GitHub. Confira o nome e tente de novo.'; go('ext'); });
+      return;
+    }
+    if (inputAct === 'ext-add-addr') {
+      var url = /^https?:\/\//i.test(v) ? v : 'https://' + v;
+      page.innerHTML = '<div class="greet">Instalando do endereço…</div><div class="loading">' + esc(url) + '</div>';
+      xhrFast(url, 8000, function (m) {
+        if (!m || !m.name) { extMsg = 'Esse endereço não devolveu um manifesto de extensão válido (JSON com nome).'; go('ext'); return; }
+        addCommunityExt({ id: 'url:' + url, name: String(m.name), author: String(m.author || 'comunidade'),
+          version: String(m.version || '1.0'), desc: String(m.description || m.desc || ''), repo: url },
+          'Extensão ' + m.name + ' instalada.');
+      }, function () { extMsg = 'Não consegui baixar desse endereço.'; go('ext'); });
+    }
+  }
+  function renderExtFile() {
+    stopPoll(); backFn = function () { go('ext'); };
+    page.innerHTML = '<div class="greet">Instalar a partir de um arquivo</div><div class="about">' +
+      'A TV não abre seletor de arquivos como o celular, então o caminho que funciona aqui é:<br><br>' +
+      '1. Publique o manifesto da extensão (arquivo <b>.json</b> com nome, autor, versão e descrição) num repositório do GitHub ou num endereço público<br>' +
+      '2. Volte e use <b>Adicionar um repositório</b> ou <b>Instalar a partir de um endereço</b><br><br>' +
+      'Assim a extensão fica registrada em <b>Instaladas</b>, com liga/desliga, sem executar código de terceiros nesta TV.</div>' +
+      '<div class="setrow foc" data-act="ext-add-repo"><div class="t">Adicionar um repositório</div></div>' +
+      '<div class="setrow foc" data-act="ext-add-addr"><div class="t">Instalar a partir de um endereço</div></div>' +
+      '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Voltar</div></div>';
+    focusFirst('.setrow');
+  }
+  function renderExtHow() {
+    stopPoll(); backFn = function () { go('ext'); };
+    page.innerHTML = '<div class="greet">Como instalar extensões</div><div class="about">' +
+      'Na <b>Loja</b>, aperte <b>Instalar</b> numa extensão da comunidade, ou adicione um repositório do GitHub (dono/nome), um endereço com o manifesto .json, ou veja o caminho do arquivo.<br><br>' +
+      'As extensões oficiais já vêm instaladas: ligue e desligue em <b>Instaladas</b>. Extensões da comunidade não são revisadas e não executam código de terceiros nesta TV — ficam registradas com liga/desliga.</div>' +
+      '<div class="setrow foc" data-act="tab" data-id="ext"><div class="t">Voltar</div></div>';
+    focusFirst('.setrow');
   }
 
   /* ---------- Spotify: login so por QR ----------
@@ -1005,16 +1179,29 @@
 
   /* ---------- configuracoes / sobre ---------- */
   function stats() { return store('cafezeira_stats') || { plays: 0 }; }
+  function setToggle(actName, on, title, desc) {
+    return '<div class="setrow foc" data-act="' + actName + '"><div class="toggle set-toggle' + (on ? ' on' : '') + '"><span></span></div>' +
+      '<div class="t">' + esc(title) + '</div><div class="s">' + esc(desc) + '</div></div>';
+  }
   function renderSettings() {
-    var pr = prefs();
+    var pr = prefs(), e = ext(), s = sp();
     page.innerHTML = '<div class="greet">Configurações</div>' +
+      setToggle('set-follow', e.follow, 'Spotify Connect e controle pelo celular',
+        'Sincroniza a reprodução com a sua conta para você controlar a TV pelo celular no Wi-Fi') +
+      setToggle('set-automix', e.automix, 'Tocar músicas parecidas automaticamente',
+        'Continua tocando músicas parecidas quando uma playlist ou álbum acaba') +
+      setToggle('set-eco', pr.eco, 'Economia de energia',
+        'Canvas desligado, vídeos e animações mais leves') +
+      '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela da TV à noite enquanto a música continua. Aperte qualquer tecla do controle para acordar.</div></div>' +
+      '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
+      (spConnected()
+        ? '<div class="setrow foc" data-act="signout"><div class="t">Sair da conta</div><div class="s">Cafezeira v0.6.0' + (s.user ? ' · Spotify conectado como ' + esc(s.user) : '') + '</div></div>'
+        : '<div class="setrow foc" data-act="sp-setup"><div class="t">Entrar com Spotify</div><div class="s">Cafezeira v0.6.0 · login pelo celular com QR</div></div>') +
       '<div class="setrow foc" data-act="sync-now"><span class="v">' + lastSyncStr() + '</span><div class="t">Sincronizar Spotify agora</div><div class="s">Playlists, curtidas, recentes, álbuns e artistas</div></div>' +
       '<div class="setrow foc" data-act="sync-interval"><span class="v">' + (pr.syncMin ? pr.syncMin + ' min' : 'Desligado') + '</span><div class="t">Sincronização automática</div><div class="s">De quanto em quanto tempo a TV atualiza sozinha</div></div>' +
       '<div class="setrow foc" data-act="quality"><span class="v">até ' + pr.quality + ' kbps</span><div class="t">Qualidade do áudio</div><div class="s">Melhor fonte disponível, até o teto escolhido</div></div>' +
       '<div class="setrow foc" data-act="themes"><span class="v">' + (pr.theme === 'cafezitos' ? 'Cafezitos' : 'Cafezeira') + '</span><div class="t">Temas</div><div class="s">Cafezeira (rosa, igual ao Revera) ou Cafezitos (azul e dourado)</div></div>' +
       '<div class="setrow"><span class="v">' + stats().plays + '</span><div class="t">Músicas tocadas nesta TV</div><div class="s">Contagem local, só sua</div></div>' +
-      '<div class="setrow foc" data-act="sleep"><span class="v">' + (sleepMin ? sleepMin + ' min' : 'Desligado') + '</span><div class="t">Timer de sono</div><div class="s">Pausa a música depois do tempo escolhido</div></div>' +
-      '<div class="setrow foc" data-act="blackout"><div class="t">Tela preta</div><div class="s">Apaga a tela e continua tocando. Qualquer tecla acorda</div></div>' +
       '<div class="setrow foc" data-act="clear"><div class="t">Limpar favoritos e recentes</div><div class="s">Apaga a Biblioteca salva nesta TV (não desconecta o Spotify)</div></div>' +
       '<div class="setrow foc" data-act="about"><div class="t">Sobre o Cafezeira</div><div class="s">Versão, autoria e o que funciona nesta TV</div></div>';
     focusFirst('.setrow');
@@ -1022,12 +1209,12 @@
   function renderAbout() {
     tab = 'settings'; renderTabs(); backFn = function () { go('settings'); };
     page.innerHTML = '<div class="greet">Sobre</div><div class="about">' +
-      '<b>Cafezeira</b> v0.5.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
+      '<b>Cafezeira</b> v0.6.0 para Samsung Tizen TV<br>Autoria: <b>cafezl</b><br>Inspirado no Revera.<br><br>' +
       'Spotify: playlists, curtidas e mais ouvidas com login pelo celular (QR/código, sem senha na TV). ' +
       'Tocar busca a mesma música no YouTube/YT Music sem DRM (Piped/Invidious), igual ao Melzo — pode ocasionalmente pegar outra versão ou falhar se a instância cair.<br><br>' +
       'Sincronização contínua da biblioteca, seguir o que toca no celular, curtir sincronizado de volta, ' +
       'letras sincronizadas, shuffle/repeat, AutoMix, rádio ao vivo, busca, timer de sono e tela preta.<br><br>' +
-      'Novidades: login Spotify só por QR, temas Cafezeira e Cafezitos, extensão SnapTube para baixar ' +
+      'Novidades: Configurações e Loja de extensões iguais às do Revera, Início sem tela branca, login Spotify só por QR, temas Cafezeira e Cafezitos, SnapTube para baixar ' +
       'o equivalente e áudio até 320 kbps quando a fonte permite.</div>' +
       '<div class="setrow foc" data-act="tab" data-id="settings"><div class="t">Voltar</div></div>';
     focusFirst('.setrow');
@@ -1168,7 +1355,41 @@
     else if (a === 'clear') { store('cafezeira_favs', []); store('cafezeira_recents', []); homeCache = null; renderSettings(); }
     else if (a === 'about') renderAbout();
     else if (a === 'mode') { searchMode = id; searchResults = []; renderSearch(); }
-    else if (a === 'ext-toggle') { setExt(id, !ext()[id]); scheduleSync(); scheduleFollow(); if (id === 'follow' && ext().follow) followTick(); if (id === 'sync' && ext().sync) syncSpotify(false); renderExt(); }
+    else if (a === 'ext-toggle') {
+      if (id && id.indexOf('community:') === 0) {
+        var cid2 = id.slice(10), cl = communityExts(), ci;
+        for (ci = 0; ci < cl.length; ci++) if (cl[ci].id === cid2) cl[ci].on = cl[ci].on === false;
+        saveCommunity(cl); renderExt();
+      } else { setExt(id, !ext()[id]); scheduleSync(); scheduleFollow(); if (id === 'follow' && ext().follow) followTick(); if (id === 'sync' && ext().sync) syncSpotify(false); renderExt(); }
+    }
+    else if (a === 'ext-view') { extView = id; extMsg = ''; renderExt(); }
+    else if (a === 'ext-search') { inputText = extQuery; renderTextInput('Pesquisar extensões', 'Digite parte do nome e confirme', 'ext-search'); }
+    else if (a === 'ext-how') renderExtHow();
+    else if (a === 'ext-add-repo') { inputText = ''; renderTextInput('Adicionar um repositório', 'Formato: dono/nome do GitHub', 'ext-add-repo'); }
+    else if (a === 'ext-add-addr') { inputText = ''; renderTextInput('Instalar a partir de um endereço', 'Endereço do manifesto .json da extensão', 'ext-add-addr'); }
+    else if (a === 'ext-add-file') renderExtFile();
+    else if (a === 'ext-install') {
+      var exist = communityExts().filter(function (x) { return x.id === id; })[0];
+      if (exist) { exist.installed = !exist.installed; saveCommunity(communityExts().map(function (x) { return x.id === id ? exist : x; }));
+        extMsg = exist.installed ? 'Extensão instalada.' : 'Extensão desinstalada.'; renderExt(); }
+      else if (id && id.indexOf('gh:') === 0) {
+        var full2 = id.slice(3);
+        addCommunityExt({ id: id, name: full2.split('/')[1] || full2, author: full2.split('/')[0] || '',
+          version: 'GitHub', desc: full2, repo: full2 }, 'Extensão da comunidade instalada.');
+      }
+    }
+    else if (a === 'in-key') {
+      var kk = el.getAttribute('data-k');
+      if (kk === 'DEL') inputText = inputText.slice(0, -1);
+      else if (kk === 'GO') { confirmInput(); return; }
+      else if (inputText.length < 120) inputText += kk;
+      var ibox = document.getElementById('search-box');
+      if (ibox) ibox.innerHTML = (inputText ? esc(inputText) : '<span class="ph">Digite com o controle…</span>') + '<span class="cursor">|</span>';
+    }
+    else if (a === 'set-follow') { setExt('follow', !ext().follow); scheduleFollow(); if (ext().follow) followTick(); renderSettings(); }
+    else if (a === 'set-automix') { setExt('automix', !ext().automix); renderSettings(); }
+    else if (a === 'set-eco') { setPref('eco', !prefs().eco); applyTheme(); homeCache = null; renderSettings(); }
+    else if (a === 'signout') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSettings(); }
     else if (a === 'sp-setup') renderSpSetup();
     else if (a === 'sp-connect') spConnect();
     else if (a === 'sp-disconnect') { spSave({ access: null, refresh: null, expires: 0, user: '' }); homeCache = null; renderSpSetup('Desconectado.'); }
@@ -1224,7 +1445,7 @@
   });
   function applyTheme() {
     var theme = prefs().theme;
-    document.body.className = theme === 'cafezitos' ? 'theme-cafezitos' : '';
+    document.body.className = (theme === 'cafezitos' ? 'theme-cafezitos' : '') + (prefs().eco ? ' eco' : '');
     var colors = { rosa: '#FF2D78', roxo: '#7C3AED', verde: '#1DB954', azul: '#2D9CDB' };
     var c = theme === 'cafezitos' ? '#FFD166' : (colors[prefs().accent] || colors.rosa);
     var st = document.getElementById('accent-style');

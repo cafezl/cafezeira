@@ -7,7 +7,7 @@
 **Spotify por QR · 320 kbps · SnapTube · Temas · Rádio · Letras**
 
 ![Tizen](https://img.shields.io/badge/Samsung%20Tizen-3.0%2B-FF2D78?style=for-the-badge)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-0.5.0-000000?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-0.6.0-000000?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/c%C3%B3digo-aberto-FF2D78?style=for-the-badge)
 
 🌐 **[Página do projeto](https://cafezl.github.io/cafezeira/)**
@@ -33,6 +33,9 @@ Autoria: **cafezl**.
 | 📱 **Login Spotify só por QR** | Aponte a câmera, entre no celular e a TV puxa tudo sozinha. Nada é digitado na TV. |
 | 🎧 **Spotify sincronizado** | Playlists, curtidas, mais ouvidas, recentes, álbuns e artistas atualizando sozinhos na TV (cache local + sync contínuo). Curtir na TV sincroniza de volta. |
 | ⬇️ **SnapTube** | Baixa o equivalente da música tocando na melhor qualidade: Biblioteca → Downloads + QR para baixar no celular. |
+| 🧩 **Loja de extensões** | **Loja / Instaladas** com busca, comunidade no GitHub (tópico `cafezeira-extension`) e adicionar por repositório, arquivo ou endereço — igual ao Revera, tudo em pt-BR. |
+| ⚙️ **Configurações** | Spotify Connect e controle pelo celular, músicas parecidas, economia de energia, tela preta, timer de sono e sair da conta. |
+| ⚡ **Início sem tela branca** | Hero e atalhos na hora; skeleton por no máximo 2,5s com fallback rápido se a rede demorar. |
 | 🎨 **Temas** | **Cafezeira** (preto e rosa, igual ao Revera) e **Cafezitos** (azul-marinho e dourado), em Configurações → Temas. |
 | 📲 **Seguir o Spotify** | Espelha na TV o que está tocando no celular/PC, pelo equivalente. |
 | ▶️ **YouTube equivalente até 320 kbps** | Ao tocar uma faixa, busca a mesma música no YouTube/YouTube Music e toca a melhor fonte disponível, até 320 kbps, sem login e sem DRM. |
@@ -64,14 +67,14 @@ com as extensões de TV e certificado.
    quando houver) e assine com o seu perfil:
 
 ```bat
-tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.5.0.wgt
+tizen package -t wgt -s SEU_PERFIL -- Cafezeira-Tizen-v0.6.0.wgt
 ```
 
 3. Conecte e instale (troque `IP_DA_TV` e `MODELO_DA_TV` pelos da sua TV):
 
 ```bat
 sdb connect IP_DA_TV:26101
-tizen install -n Cafezeira-Tizen-v0.5.0.wgt -t MODELO_DA_TV
+tizen install -n Cafezeira-Tizen-v0.6.0.wgt -t MODELO_DA_TV
 ```
 
 Instalar uma versão nova **atualiza por cima** (mesmo pacote

@@ -165,3 +165,50 @@ body.theme-cafezitos .toggle.on{background:#c9930a}
 body.theme-cafezitos .notice{background:rgba(255,209,102,.18)}
 body.theme-cafezitos #miniplayer{background:rgba(6,22,56,.97);border:2px solid rgba(255,209,102,.4)}
 body.theme-cafezitos .tbtn.on{color:#FFD166;outline-color:#FFD166}
+
+/* v0.6 hero/skeleton sem tela branca, Loja/Instaladas, Configuracoes */
+.hero{margin:18px 72px 8px;height:300px;border-radius:24px;position:relative;overflow:hidden;background:#1C1C1E}
+.hero-img{position:absolute;right:0;top:0;height:300px;width:520px;opacity:.55}
+.hero-txt{position:absolute;left:52px;top:52px;width:1150px}
+.hero-k{font-size:26px;font-weight:bold;color:#FF2D78}
+.hero-t{font-size:58px;font-weight:bold;margin-top:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-s{font-size:27px;color:rgba(255,255,255,.85);margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skel{display:inline-block;width:250px;margin-right:26px;vertical-align:top;padding:6px}
+.skel-cover{width:238px;height:238px;border-radius:14px;background:#1C1C1E}
+.skel-line{height:22px;border-radius:8px;background:#1C1C1E;margin-top:14px;width:200px}
+.skel-line.short{width:130px}
+.shortcut{display:inline-block;width:420px;margin-right:26px;vertical-align:top;background:#1A1A1D;border-radius:20px;padding:34px}
+.shortcut.focused{background:#E5E1E6;color:#1B1B1F;outline:4px solid #E5E1E6}
+.shortcut.focused .card-sub{color:#444}
+.sc-ico{font-size:64px;margin-bottom:18px}
+.segmented{margin:18px 72px 16px;background:rgba(255,255,255,.08);border-radius:18px;padding:6px;overflow:hidden}
+.seg{float:left;width:50%;text-align:center;padding:18px 0;font-size:27px;border-radius:14px;color:#C9C9CE}
+.seg.on{background:#FF2D78;color:#fff;font-weight:bold}
+.seg.focused{outline:4px solid #E5E1E6}
+.ext-search{margin:0 72px 22px;background:#1A1A1D;border-radius:16px;padding:22px 30px;font-size:28px;color:#C9C9CE}
+.ext-search.focused{background:#E5E1E6;color:#1B1B1F}
+.ext-about{margin:6px 72px 26px;width:1650px}
+.ext-about-t{font-size:34px;font-weight:bold;margin-bottom:12px}
+.ext-about p{font-size:26px;line-height:1.55;color:rgba(255,255,255,.85)}
+.ext-how{color:#2DD4BF;font-size:27px;font-weight:600;margin-top:18px;display:inline-block;padding:10px 18px;border-radius:12px}
+.ext-how.focused{background:#E5E1E6;color:#1B1B1F}
+.ext-sec{font-size:34px;font-weight:bold;margin:26px 72px 8px}
+.badge-community{background:#7C3AED;color:#fff;border-radius:999px;padding:4px 18px;font-size:22px;vertical-align:middle}
+.ext-sec-sub{font-size:24px;color:#E8A0A0;margin:0 72px 20px;line-height:1.45}
+.ext-sec-sub b{color:#F2F2F5}
+.ext-actions{margin:10px 72px 60px}
+.ext-action{display:inline-block;background:rgba(255,45,120,.16);color:#FF7BAC;border-radius:16px;padding:24px 34px;font-size:27px;font-weight:600;margin-right:22px}
+.ext-action.focused{background:#E5E1E6;color:#1B1B1F}
+.ext-btn{float:right;background:#FF2D78;color:#fff;border-radius:999px;padding:14px 30px;font-size:24px;font-weight:bold;margin-top:14px}
+.ext-btn.done{background:rgba(255,255,255,.14);color:#C9C9CE}
+.ext-btn.focused{outline:4px solid #E5E1E6}
+.set-toggle{margin-top:8px}
+body.eco .hero-img{display:none}
+body.eco #backdrop{background:#000!important;opacity:1!important}
+body.theme-cafezitos .hero-k{color:#FFD166}
+body.theme-cafezitos .seg.on{background:#FFD166;color:#061638}
+body.theme-cafezitos .ext-search,body.theme-cafezitos .shortcut{background:rgba(10,33,80,.88)}
+body.theme-cafezitos .shortcut.focused,body.theme-cafezitos .ext-search.focused,body.theme-cafezitos .ext-action.focused{background:#FFD166!important;color:#061638!important}
+body.theme-cafezitos .ext-action{background:rgba(255,209,102,.16);color:#FFD166}
+body.theme-cafezitos .ext-btn{background:#c9930a}
+body.theme-cafezitos .badge-community{background:#c9930a;color:#061638}
