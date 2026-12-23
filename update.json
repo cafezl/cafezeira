@@ -1,16 +1,16 @@
 {
-  "version": "0.27.0",
+  "version": "0.28.0",
   "released": "2026-12-23",
-  "notes": "IMPORTANTE: som corrigido. As fontes antigas estavam mortas e o app esperava uma por uma. Agora corrida entre varias fontes vivas, AAC sempre (nunca Opus mudo), Canvas so depois do som tocar, troca de fonte sozinho e pula se nada tocar. Playlists com contador real X de Y e erro do Spotify claro no Registro. Atualiza pelo botao, sem CMD.",
+  "notes": "IMPORTANTE: som na TV real corrigido - erro do player agora troca de fonte/formato na hora e o Registro mostra o codigo exato; proxy que toca primeiro. E perfil publico do Spotify: cole o link do perfil uma vez e todas as playlists publicas vem sozinhas, sem Premium. Atualiza pelo botao, sem CMD.",
   "codeUrl": "https://cafezl.github.io/cafezeira/app/js/app.js",
   "cssUrl": "https://cafezl.github.io/cafezeira/app/css/style.css",
   "codeUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/js/app.js",
   "cssUrl2": "https://raw.githubusercontent.com/cafezl/cafezeira/main/app/css/style.css",
-  "codeSha256": "44ec425a0e32521428b8a184e96f00ee3baf04d84f1b8bbeff34f0f8ce95c6f4",
+  "codeSha256": "3ae5446e6aecdf6531b426778d2dfe63bce42ebfd464ac39f5c09f11b2f8e11b",
   "cssSha256": "ccdd1691b4eb75a094a7b9f415a8b59cf20a828fb893cc39287a7260164ac2f0",
   "requiresWgt": false,
   "wgtUrl": "https://cafezl.github.io/cafezeira/download.html",
-  "wgtFile": "Cafezeira-Tizen-v0.27.0.wgt",
-  "wgtSha256": "c931544cc90c45a2179a6755b5095ee5710a136b01e9b6b9453449d1cd8bd1ca",
+  "wgtFile": "Cafezeira-Tizen-v0.28.0.wgt",
+  "wgtSha256": "b8b521ae72ec2998194445eb6fdb76582d69d6df4eb151983f5c42224cef1559",
   "minBaseVersion": "0.7.3"
 }

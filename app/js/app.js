@@ -1,4 +1,10 @@
-/* Cafezeira Tizen v0.27.0
+/* Cafezeira Tizen v0.28.0
+   v0.28.0: SOM na TV real - erro do <audio> agora troca de fonte na
+   hora (antes matava o watchdog e ficava mudo), log com codigo exato
+   do erro, proxy local primeiro e googlevideo direto fora (URL presa
+   ao IP de quem resolveu = 403 na TV). PERFIL PUBLICO Spotify: link
+   do perfil puxa TODAS as playlists publicas sozinho, sem Premium
+   (token anonimo da pagina embed publica + /users/{id}/playlists).
    v0.27.0: SOM - fontes testadas de verdade em 2026-12-23: as 3
    Piped antigas estavam MORTAS (521/410/SSL) e a busca tentava uma
    por uma com timeout de 20s = minutos de silencio. Agora CORRIDA
@@ -176,7 +182,7 @@
   var ytHomeCache = null, ytHomeLoading = false, discoveryCache = null, discoveryLoading = false;
   var lists = {}, pollTimer = null, pairSockets = [];
   var artistProfile = null;
-  var APP_VERSION = '0.27.0';
+  var APP_VERSION = '0.28.0';
   var exitArmAt = 0;
   var UPDATE_URL = 'https://cafezl.github.io/cafezeira/update.json';
   var updateInfo = null, updateMsg = '', searchNotice = '';
@@ -654,9 +660,9 @@
      (faixas, ate ~100). So playlist PUBLICA: privada, curtidas e
      biblioteca inteira nao aparecem aqui. Toca pelo equivalente. */
   function publicPlaylists() { return store('cafezeira_public_playlists') || []; }
-  function savePublicPlaylists(l) { store('cafezeira_public_playlists', (l || []).slice(0, 50)); }
+  function savePublicPlaylists(l) { store('cafezeira_public_playlists', (l || []).slice(0, 200)); }
   function spPublicParse(input) {
-    var t = String(input || ''), out = [], seen = {}, m, re = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album)[:\/]([A-Za-z0-9]{10,40})/g;
+    var t = String(input || ''), out = [], seen = {}, m, re = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(playlist|album|user)[:\/]([A-Za-z0-9._-]{2,60})/g;
     while ((m = re.exec(t)) !== null) {
       var key = m[1] + ':' + m[2];
       if (!seen[key]) { seen[key] = 1; out.push({ type: m[1], id: m[2] }); }
@@ -714,7 +720,7 @@
   }
   function publicTracksCache() { return store('cafezeira_public_tracks') || {}; }
   function cachePublicTracks(id, tracks) {
-    var c = publicTracksCache(); c[id] = { at: Date.now(), tracks: tracks.slice(0, 100) };
+    var c = publicTracksCache(); c[id] = { at: Date.now(), tracks: tracks.slice(0, 1000) };
     var keys = Object.keys(c);
     while (keys.length > 20) { delete c[keys.shift()]; }
     store('cafezeira_public_tracks', c);
@@ -723,9 +729,108 @@
     var list = publicPlaylists().filter(function (x) { return x.playlistId !== pl.playlistId; });
     list.unshift(pl); savePublicPlaylists(list); homeCache = null;
   }
+  /* ===== Perfil publico: TODAS as playlists publicas, sem Premium =====
+     A pagina embed publica traz um token anonimo de sessao; com ele,
+     /users/{id}/playlists lista as playlists PUBLICAS do perfil
+     (testado 2026-12-23: 200, total real, paginando). Privadas e
+     curtidas nao aparecem - isso segue sendo a API com Premium. */
+  var spAnon = { token: '', exp: 0 };
+  function spAnonToken(cb) {
+    if (spAnon.token && spAnon.exp > Date.now() + 60000) { cb(spAnon.token); return; }
+    var seed = (publicPlaylists()[0] && publicPlaylists()[0].playlistId) || '37i9dQZF1DXcBWIGoYBM5M';
+    xhr2('GET', 'https://open.spotify.com/embed/playlist/' + seed, null, null,
+      function (d, status, text) {
+        var m = /"accessToken"\s*:\s*"([^"]+)"/.exec(String(text || ''));
+        var e = /"accessTokenExpirationTimestampMs"\s*:\s*(\d+)/.exec(String(text || ''));
+        if (!m) { logEvent('erro', 'Perfil publico: pagina embed nao trouxe token anonimo'); cb(null); return; }
+        spAnon = { token: m[1], exp: e ? +e[1] : Date.now() + 1800000 };
+        cb(spAnon.token);
+      }, function (status) {
+        logEvent('erro', 'Perfil publico: embed respondeu ' + status + ' ao pedir token anonimo'); cb(null);
+      });
+  }
+  function spAnonApi(path, ok, fail, retried) {
+    spAnonToken(function (tok) {
+      if (!tok) { fail(0); return; }
+      xhr2('GET', 'https://api.spotify.com/v1' + path, { Authorization: 'Bearer ' + tok }, null,
+        function (d) { ok(d); },
+        function (status, d) {
+          var msg = spErrText(d);
+          if ((status === 429 || status === 401) && !retried) {
+            spAnon = { token: '', exp: 0 };
+            logEvent('sync', 'Spotify publico respondeu ' + status + (msg ? ' (' + msg + ')' : '') + ' · tentando de novo com token novo');
+            setTimeout(function () { spAnonApi(path, ok, fail, true); }, status === 429 ? 4000 : 500);
+            return;
+          }
+          logEvent('erro', 'Spotify publico recusou ' + path + ': ' + status + (msg ? ' ' + msg : ''));
+          fail(status);
+        });
+    });
+  }
+  function spProfile() { return store('cafezeira_sp_profile') || {}; }
+  function importPublicProfile(userId, done) {
+    if (!userId) { done(0); return; }
+    var items = [], total = 0;
+    function page(offset) {
+      spAnonApi('/users/' + encodeURIComponent(userId) + '/playlists?limit=50&offset=' + offset,
+        function (d) {
+          var got = (d && d.items) || [], i, pl;
+          total = (d && d.total) || total;
+          for (i = 0; i < got.length; i++) { pl = got[i]; if (!pl || !pl.id) continue;
+            items.push({ kind: 'playlist', public: true, profile: true, playlistId: pl.id,
+              name: pl.name || 'Playlist pública',
+              img: pl.images && pl.images.length ? pl.images[0].url : '',
+              total: pl.tracks ? pl.tracks.total : 0,
+              sub: (pl.tracks ? pl.tracks.total : 0) + ' faixas · pública do perfil · sem Premium' }); }
+          if (got.length && items.length < total && offset < 500) { page(offset + got.length); return; }
+          var keep = publicPlaylists().filter(function (x) { return !x.profile; });
+          var seen = {}, merged = [], j;
+          for (j = 0; j < items.length; j++) if (!seen[items[j].playlistId]) { seen[items[j].playlistId] = 1; merged.push(items[j]); }
+          for (j = 0; j < keep.length; j++) if (!seen[keep[j].playlistId || keep[j].albumId]) merged.push(keep[j]);
+          savePublicPlaylists(merged); homeCache = null;
+          store('cafezeira_sp_profile', { userId: userId, at: Date.now(), count: items.length, total: total });
+          logEvent('sync', 'Perfil publico do Spotify: ' + items.length + ' de ' + total +
+            ' playlists publicas puxadas automaticamente, sem Premium');
+          done(items.length);
+        },
+        function (status) {
+          logEvent('erro', 'Perfil publico do Spotify nao puxou (erro ' + status + ') · confira se o link do perfil esta certo e as playlists estao publicas/no perfil');
+          done(0);
+        });
+    }
+    logEvent('sync', 'Puxando TODAS as playlists publicas do perfil do Spotify, sem Premium…');
+    page(0);
+  }
+  /* Faixas completas de playlist publica via token anonimo (pagina
+     ate acabar; embed so traz ~100). */
+  function spPublicTracksAll(playlistId, ok, fail) {
+    var items = [], total = 0;
+    function page(offset) {
+      spAnonApi('/playlists/' + playlistId + '/tracks?limit=100&offset=' + offset,
+        function (d) {
+          var got = (d && d.items) || [];
+          total = (d && d.total) || total;
+          items = items.concat(spTracks(got, true));
+          if (got.length && items.length < total && offset < 10000) { page(offset + got.length); return; }
+          if (!items.length) { fail(); return; }
+          logEvent('sync', 'Playlist publica: ' + items.length + ' de ' + (total || items.length) + ' faixas puxadas sem Premium');
+          ok(items, total || items.length);
+        }, function () { if (items.length) ok(items, total || items.length); else fail(); });
+    }
+    page(0);
+  }
   /* Importa links publicos: oEmbed (titulo/capa) + embed (faixas). */
   function importPublicPlaylists(items, done) {
-    var queue = (items || []).slice(0, 20), added = 0;
+    var users = (items || []).filter(function (x) { return x.type === 'user'; });
+    var queue = (items || []).filter(function (x) { return x.type !== 'user'; }).slice(0, 20), added = 0;
+    if (users.length) {
+      importPublicProfile(users[0].id, function (n) {
+        added += n;
+        if (!queue.length) { done(added); return; }
+        next();
+      });
+      return;
+    }
     function next() {
       var it = queue.shift();
       if (!it) { done(added); return; }
@@ -758,10 +863,15 @@
     next();
   }
   function refreshPublicPlaylists(done) {
-    var list = publicPlaylists();
-    importPublicPlaylists(list.map(function (pl) {
-      return { type: pl.kind === 'album' ? 'album' : 'playlist', id: pl.playlistId || pl.albumId };
-    }), function (n) { if (done) done(n); });
+    var prof = spProfile(), list = publicPlaylists().filter(function (pl) { return !pl.profile; });
+    function rest(n0) {
+      if (!list.length) { if (done) done(n0); return; }
+      importPublicPlaylists(list.map(function (pl) {
+        return { type: pl.kind === 'album' ? 'album' : 'playlist', id: pl.playlistId || pl.albumId };
+      }), function (n) { if (done) done(n0 + n); });
+    }
+    if (prof.userId) importPublicProfile(prof.userId, rest);
+    else rest(0);
   }
 
 
@@ -1081,6 +1191,26 @@
       (function (t) { try { t(fin); } catch (e) { fin(null); } })(tasks[i]);
     }
   }
+  /* Corrida com prioridade: fontes preferidas largam ja; reservas so
+     entram depois da graca, se nenhuma preferida resolveu. Evita a
+     reserva rapida-mas-quebrada-na-TV ganhar do proxy que toca. */
+  function raceDelayed(preferred, fallback, graceMs, cb) {
+    var done = false, left = preferred.length + fallback.length, started = false;
+    function fin(r) {
+      if (done) return;
+      if (r) { done = true; cb(r); return; }
+      if (--left <= 0) { done = true; cb(null); }
+    }
+    function start(list) { for (var i = 0; i < list.length; i++) (function (t) { try { t(fin); } catch (e) { fin(null); } })(list[i]); }
+    start(preferred);
+    if (!fallback.length) return;
+    setTimeout(function () { if (!done && !started) { started = true; start(fallback); } }, graceMs);
+    /* se todas as preferidas falharem antes da graca, reservas ja */
+    var iv = setInterval(function () {
+      if (done || started) { clearInterval(iv); return; }
+      if (left <= fallback.length) { clearInterval(iv); started = true; start(fallback); }
+    }, 200);
+  }
   function scoreCand(cand, item) {
     var score = 0, t = norm(cand.title), name = norm(item.name), artist = norm(item.artist || item.sub);
     if (t.indexOf(name) >= 0) score += 50;
@@ -1203,13 +1333,14 @@
     xhrT('GET', base + '/api/v1/videos/' + videoId + '?region=BR' + (local ? '&local=true' : ''),
       null, null, 8000, function (d) {
         var a = pickAac((d && d.adaptiveFormats) || [], function (f) {
+          if (exclude && exclude[base + '|itag' + f.itag]) return null;
           return f.url && (f.type || '').indexOf('audio/mp4') === 0 ?
-            { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0 } : null;
+            { url: f.url, bitrate: parseInt(f.bitrate, 10) || 0, itag: String(f.itag || '') } : null;
         });
         if (!a) { /* ultimo recurso: mp4 progressivo (audio+video) */
           a = pickAac((d && d.formatStreams) || [], function (f) {
             return f.url && (f.type || '').indexOf('video/mp4') === 0 ?
-              { url: f.url, bitrate: 96000, progressive: true } : null;
+              { url: f.url, bitrate: 96000, progressive: true, itag: String(f.itag || '') } : null;
           });
         }
         if (a) {
@@ -1228,8 +1359,9 @@
     xhrT('GET', base + '/streams/' + videoId, null, null, 8000, function (d) {
       var a = pickAac((d && d.audioStreams) || [], function (st) {
         var mt = st.mimeType || '';
+        if (exclude && exclude[base + '|itag' + st.itag]) return null;
         return st.url && (mt.indexOf('audio/mp4') === 0 || st.format === 'M4A') ?
-          { url: st.url, bitrate: st.bitrate || 0 } : null;
+          { url: st.url, bitrate: st.bitrate || 0, itag: String(st.itag || '') } : null;
       });
       if (a) {
         a.videoUrl = pickVideo((d && d.videoStreams) || [], function (st) {
@@ -1251,8 +1383,9 @@
     innertube('player', body, 8000, function (d) {
       var fmts = (d && d.streamingData && d.streamingData.adaptiveFormats) || [];
       var a = pickAac(fmts, function (f) {
+        if (exclude && exclude[key + '|itag' + f.itag]) return null;
         return f.url && (f.mimeType || '').indexOf('audio/mp4') === 0 ?
-          { url: f.url, bitrate: f.bitrate || f.averageBitrate || 0 } : null;
+          { url: f.url, bitrate: f.bitrate || f.averageBitrate || 0, itag: String(f.itag || '') } : null;
       });
       if (a) { a.host = key; a.source = 'youtube direto'; a.videoUrl = ''; }
       fin(a || null);
@@ -1260,18 +1393,22 @@
   }
   /* Stream por videoId: corrida entre TODAS as fontes vivas. */
   function ytStreamById(videoId, exclude, cb) {
-    var tasks = [], i;
-    tasks.push(function (fin) { streamInv(INV_FIXED[0], videoId, true, fin, exclude); });
-    tasks.push(function (fin) { streamInnertube('ANDROID_VR', videoId, fin, exclude); });
-    tasks.push(function (fin) { streamInv(INV_FIXED[0], videoId, false, fin, exclude); });
-    tasks.push(function (fin) { streamInnertube('IOS', videoId, fin, exclude); });
-    for (i = 0; i < PIPED.length; i++) (function (b) {
-      tasks.push(function (fin) { streamPiped(b, videoId, fin, exclude); });
+    /* Prioridade na TV real: proxy local do Invidious (URL nao presa
+       a IP) e Piped vivo primeiro. googlevideo DIRETO fora: a URL
+       vem presa ao IP de quem resolveu (servidor do Invidious) e a
+       TV recebe 403. Innertube e demais instancias sao reserva. */
+    var preferred = [], fallback = [], i;
+    preferred.push(function (fin) { streamInv(INV_FIXED[0], videoId, true, fin, exclude); });
+    preferred.push(function (fin) { streamPiped(PIPED[0], videoId, fin, exclude); });
+    fallback.push(function (fin) { streamInnertube('ANDROID_VR', videoId, fin, exclude); });
+    fallback.push(function (fin) { streamInnertube('IOS', videoId, fin, exclude); });
+    for (i = 1; i < PIPED.length; i++) (function (b) {
+      fallback.push(function (fin) { streamPiped(b, videoId, fin, exclude); });
     })(PIPED[i]);
     for (i = 1; i < INV_FIXED.length; i++) (function (b) {
-      tasks.push(function (fin) { streamInv(b, videoId, true, fin, exclude); });
+      fallback.push(function (fin) { streamInv(b, videoId, true, fin, exclude); });
     })(INV_FIXED[i]);
-    race(tasks, cb);
+    raceDelayed(preferred, fallback, 2500, cb);
   }
   function ytStream(cand, cb) {
     ytStreamById(cand.videoId, null, function (st) {
@@ -1506,6 +1643,9 @@
   function autoPullAllPlaylists(why) {
     logEvent('sync', 'Puxando playlists automaticamente (' + (why || 'login') + '): Spotify + YouTube…');
     if (spConnected()) syncSpotify(true);
+    var profId = spProfile().userId || sp().userId || '';
+    if (profId && !spProfile().userId) store('cafezeira_sp_profile', { userId: profId, at: 0, count: 0, total: 0 });
+    if (!profId && spConnected()) logEvent('sync', 'Perfil publico: ainda nao sei seu link de perfil · cole uma vez pelo QR em Biblioteca > Puxar sem Premium e eu puxo todas as publicas sozinho');
     refreshPublicPlaylists(function (n) { if (n) logEvent('sync', n + ' playlist(s) publica(s) do Spotify atualizada(s)'); });
     var ids = ytPlaylists().map(function (x) { return x.ytPlaylistId; }).filter(Boolean);
     if (ids.length) importYtPlaylists(ids, function (n) {
@@ -2355,6 +2495,11 @@
     if (pl.public || spBlocked() || !spConnected()) {
       page.innerHTML = '<div class="greet">' + esc(pl.name) + '</div><div class="loading">Puxando faixas da playlist pública (sem Premium)…</div>';
       focusFirst('.tab.active');
+      spPublicTracksAll(pl.playlistId, function (tracks, total) {
+        cachePublicTracks(pl.playlistId, tracks);
+        renderTrackList(pl.name, tracks, 'pl-' + pl.playlistId,
+          tracks.length + ' de ' + total + ' faixas · pública · sem Premium · toca pelo equivalente');
+      }, function () {
       spEmbedFetch('playlist', pl.playlistId, function (r) {
         cachePublicTracks(pl.playlistId, r.tracks);
         renderTrackList(r.name || pl.name, r.tracks, 'pl-' + pl.playlistId,
@@ -2364,6 +2509,7 @@
         if (cached && cached.tracks && cached.tracks.length)
           renderTrackList(pl.name, cached.tracks, 'pl-' + pl.playlistId, 'salva nesta TV · sem Premium');
         else ytFallbackList(pl.name, pl.name + ' playlist');
+      });
       });
       return;
     }
@@ -2923,7 +3069,8 @@
         spSave({ access: d.access_token, refresh: d.refresh_token || sp().refresh,
           expires: Date.now() + (d.expires_in || 3600) * 1000 });
         spApi('/me', function (me) {
-          spSave({ user: me.display_name || me.id || '' });
+          spSave({ user: me.display_name || me.id || '', userId: me.id || '' });
+          if (me.id) store('cafezeira_sp_profile', { userId: me.id, at: 0, count: 0, total: 0 });
           homeCache = null; ok();
         }, function () { ok(); });
       }, function (status, d) { fail(status, d); });
@@ -3036,9 +3183,9 @@
     var list = publicPlaylists(), h = '<div class="greet">Playlists sem Premium</div>';
     if (msg) h += '<div class="notice">' + esc(msg) + '</div>';
     h += '<div class="about">Conectar <b>só para puxar playlists</b>, sem Premium e sem login:<br><br>' +
-      '1. No Spotify do celular, deixe a playlist <b>pública</b> e copie o link dela<br>' +
+      '1. No Spotify do celular, copie o link do seu <b>perfil</b> (open.spotify.com/user/…) — eu puxo <b>TODAS</b> as playlists públicas dele sozinho, sem Premium. Playlist solta também vale.<br>' +
       '2. Aperte <b>Puxar pelo celular (QR)</b> aqui e cole os links lá (um por linha)<br>' +
-      '3. A TV puxa nome, capa e faixas (até ~100 por playlist) e toca pelo equivalente no YouTube, sem anúncio<br><br>' +
+      '3. A TV puxa nome, capa e faixas de todas e atualiza sozinha ao abrir; toca pelo equivalente no YouTube, sem anúncio<br><br>' +
       'Honesto: playlist <b>privada</b>, curtidas e a biblioteca inteira não vêm por aqui — isso é a API, que exige Premium do dono do app. Ser dono não dá Premium grátis.</div>' +
       '<div class="setrow foc" data-act="sp-public-qr"><div class="t">📱 Puxar pelo celular (QR)</div><div class="s">Cola os links das playlists públicas no celular</div></div>' +
       '<div class="setrow foc" data-act="sp-public-type"><div class="t">⌨️ Digitar link na TV</div><div class="s">Link público open.spotify.com/playlist/…</div></div>' +
@@ -3371,54 +3518,81 @@
   }
 
   /* ---------- reproducao ---------- */
-  var playWatch = null, pendingCanvas = null;
-  function startAudio(url, it, videoUrl, host) {
+  var playWatch = null, pendingCanvas = null, playAttempt = 0;
+  function audioErrText() {
+    var e = audio.error, codes = { 1: 'abortado', 2: 'rede', 3: 'decode/codec', 4: 'formato nao suportado' };
+    return 'codigo ' + (e ? e.code : '?') + ' (' + (e && codes[e.code] ? codes[e.code] : 'sem erro') + ')' +
+      ' · rede ' + audio.networkState + ' · pronto ' + audio.readyState +
+      ' · tempo ' + (Math.round((audio.currentTime || 0) * 10) / 10) + 's';
+  }
+  /* Falha de reproducao (erro do <audio> OU som vazio no watchdog):
+     registra o motivo EXATO e troca de fonte/formato na hora. Antes o
+     evento error desligava playing, o watchdog desistia e a TV ficava
+     muda para sempre naquela faixa - era o "nao abre musica nenhuma". */
+  function failPlayback(it, attempt, reason) {
+    if (current !== it || attempt !== playAttempt) return;
+    if (playWatch) { clearInterval(playWatch); playWatch = null; }
+    stopCanvas(); pendingCanvas = null;
+    it._emptyTries = (it._emptyTries || 0) + 1;
+    it._exclude = it._exclude || {};
+    if (it._host) {
+      it._exclude[it._host + (it._itag ? '|itag' + it._itag : '')] = 1;
+      if (it._emptyTries >= 3) it._exclude[it._host] = 1; /* 3a vez: host inteiro fora */
+    }
+    it._noCanvas = true;
+    logEvent('erro', 'Sem som em ' + it.name + ': ' + reason + ' · fonte ' +
+      (it._source || it._host || '?') + (it._itag ? ' itag' + it._itag : '') +
+      ' · troca ' + it._emptyTries + ' de fonte/formato');
+    if (it._emptyTries > 5) {
+      playing = false;
+      if (queue.length > 1) {
+        toast('Sem som nesta faixa · pulando p/ próxima');
+        logEvent('erro', 'Sem som em ' + it.name + ' apos ' + it._emptyTries + ' tentativas · pulando p/ proxima da fila');
+        it._emptyTries = 0; it._exclude = null; it._noCanvas = false;
+        step(1); return;
+      }
+      lyricsText = 'Sem som nesta faixa agora (todas as fontes falharam; motivo no Registro). Aperte ⏭ para a próxima.';
+      if (tab === 'now') renderNow(); updateMini(); return;
+    }
+    toast('Som vazio · trocando de fonte…');
+    it.url = ''; it._prefetch = null; it.ytCand = null;
+    playItem(it, queue, qIdx, true);
+  }
+  function startAudio(url, it, videoUrl, host, source, itag) {
+    var attempt = ++playAttempt;
     audio.muted = false;
     var vol = prefs().volume; if (!vol || vol < 0.2) vol = 1;
     audio.volume = vol;
     try { audio.preload = 'auto'; } catch (e) {}
     stopCanvas(); /* video+audio juntos travam a TV 2017: Canvas so depois */
     pendingCanvas = videoUrl || null;
-    it._host = host || '';
+    it._host = host || ''; it._source = source || host || ''; it._itag = itag || '';
+    it._attempt = attempt;
     audio.src = url;
     try { audio.load(); } catch (e2) {}
-    var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {});
+    var pr = audio.play();
+    if (pr && pr.catch) pr.catch(function (err) {
+      logEvent('erro', 'play() recusado em ' + it.name + ': ' + (err && err.name ? err.name : err) +
+        ' · ' + audioErrText());
+    });
     playing = true;
+    logEvent('player', 'Abrindo som: ' + it.name + ' · ' + (it._source || '?') +
+      (itag ? ' itag' + itag : '') + (it.bitrate ? ' · ' + it.bitrate + ' kbps' : ''));
     if (playWatch) clearInterval(playWatch);
     var t0 = audio.currentTime || 0, waited = 0;
     playWatch = setInterval(function () {
-      if (current !== it || !playing) { clearInterval(playWatch); return; }
+      if (current !== it || attempt !== playAttempt) { clearInterval(playWatch); return; }
       if ((audio.currentTime || 0) > t0 + 0.5) {
-        clearInterval(playWatch);
+        clearInterval(playWatch); playWatch = null;
         it._emptyTries = 0;
-        logEvent('player', 'Som tocando: ' + it.name);
+        logEvent('player', 'Som tocando: ' + it.name + ' · ' + audioErrText());
         if (pendingCanvas && !it._noCanvas) startCanvas(pendingCanvas, it);
         pendingCanvas = null;
         return;
       }
       waited += 500;
-      if (waited < 3000) return;
-      clearInterval(playWatch);
-      stopCanvas(); pendingCanvas = null;
-      it._emptyTries = (it._emptyTries || 0) + 1;
-      it._exclude = it._exclude || {};
-      if (it._host) it._exclude[it._host] = 1;
-      it._noCanvas = true;
-      logEvent('erro', 'Som vazio em ' + it.name + ' (fonte ' + (it._host || '?') + ') · troca ' + it._emptyTries + ' de fonte');
-      if (it._emptyTries > 3) {
-        playing = false;
-        if (queue.length > 1) {
-          toast('Sem som nesta faixa · pulando p/ próxima');
-          logEvent('erro', 'Sem som em ' + it.name + ' apos 3 fontes · pulando p/ proxima da fila');
-          it._emptyTries = 0; it._exclude = null; it._noCanvas = false;
-          step(1); return;
-        }
-        lyricsText = 'Sem som nesta faixa agora (todas as fontes falharam). Aperte ⏭ para a próxima.';
-        if (tab === 'now') renderNow(); updateMini(); return;
-      }
-      toast('Som vazio · trocando de fonte…');
-      it.url = ''; it._prefetch = null;
-      playItem(it, queue, qIdx, true);
+      if (waited < 6000) return;
+      failPlayback(it, attempt, 'nao avancou em 6s · ' + audioErrText());
     }, 500);
   }
   function playItem(it, list, idx, isRetry) {
@@ -3433,15 +3607,18 @@
     r.unshift(saved); store('cafezeira_recents', r.slice(0, 12)); homeCache = null;
     logEvent('player', 'Tocando: ' + it.name + (it.sub ? ' · ' + it.sub : ''));
     fetchLyrics(it);
+    /* URL salva de googlevideo/videoplayback expira e e presa a IP:
+       nunca reutilizar; resolve fonte fresca. */
+    if (it.kind !== 'radio' && it.url && /googlevideo|videoplayback/.test(it.url)) it.url = '';
     if (it.kind === 'radio' || it.url) {
-      resolving = false; startAudio(it.url, it, it._noCanvas ? '' : it.videoUrl, 'radio');
+      resolving = false; startAudio(it.url, it, it._noCanvas ? '' : it.videoUrl, 'radio', it.kind === 'radio' ? 'radio' : 'link salvo', '');
       updateMini(); go('now'); prefetchNext(); return;
     }
     if (it._prefetch && it._prefetch.url) {
       var pf = it._prefetch; it._prefetch = null;
       resolving = false; it.videoId = pf.videoId; it.ytTitle = pf.title;
       if (pf.bitrate) it.bitrate = Math.round(pf.bitrate / 1000);
-      startAudio(pf.url, it, it._noCanvas ? '' : pf.videoUrl, pf.host);
+      startAudio(pf.url, it, it._noCanvas ? '' : pf.videoUrl, pf.host, pf.source, pf.itag);
       updateMini(); go('now'); prefetchNext(); return;
     }
     if (!ext().yt) {
@@ -3461,20 +3638,20 @@
         }
         it.videoId = res.videoId; it.ytTitle = res.title;
         if (res.bitrate) it.bitrate = Math.round(res.bitrate / 1000);
-        startAudio(res.url, it, it._noCanvas ? '' : res.videoUrl, res.host);
+        startAudio(res.url, it, it._noCanvas ? '' : res.videoUrl, res.host, res.source, res.itag);
         if (tab === 'now') renderNow(); updateMini(); prefetchNext();
       }, it._exclude);
     };
     if (it.ytCand && !isRetry) ytStream(it.ytCand, function (st) {
       if (current !== it) return;
-      if (st) { resolving = false; it.ytTitle = it.ytCand.title; it.videoId = st.videoId; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); startAudio(st.url, it, it._noCanvas ? '' : st.videoUrl, st.host); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
+      if (st) { resolving = false; it.ytTitle = it.ytCand.title; it.videoId = st.videoId; if (st.bitrate) it.bitrate = Math.round(st.bitrate / 1000); startAudio(st.url, it, it._noCanvas ? '' : st.videoUrl, st.host, st.source, st.itag); if (tab === 'now') renderNow(); updateMini(); prefetchNext(); }
       else startResolve();
     }); else startResolve();
   }
   function prefetchNext() {
     var nxt = queue[qIdx + 1];
     if (!nxt || nxt.url || nxt._prefetch || nxt.kind === 'radio' || !ext().yt) return;
-    if (nxt.ytCand) ytStream(nxt.ytCand, function (st) { if (st) nxt._prefetch = { url: st.url, bitrate: st.bitrate, videoId: st.videoId || nxt.videoId, title: nxt.ytCand.title, videoUrl: st.videoUrl || '', host: st.host }; });
+    if (nxt.ytCand) ytStream(nxt.ytCand, function (st) { if (st) nxt._prefetch = { url: st.url, bitrate: st.bitrate, videoId: st.videoId || nxt.videoId, title: nxt.ytCand.title, videoUrl: st.videoUrl || '', host: st.host, source: st.source, itag: st.itag }; });
     else resolveTrack(nxt, function (res) { if (res) nxt._prefetch = res; });
   }
   function seekBy(sec) {
@@ -3820,12 +3997,12 @@
     automixNext();
   });
   audio.addEventListener('error', function () {
-    if (resolving || !current) return;
-    playing = false;
-    logEvent('erro', 'A fonte de áudio não respondeu' + (current ? ' em ' + current.name : ''));
-    lyricsText = 'A fonte não respondeu agora. Aperte ⏭ para a próxima da fila.';
-    if (tab === 'now') renderNow();
-    updateMini();
+    if (resolving || !current || !audio.src) return;
+    failPlayback(current, current._attempt || playAttempt,
+      'erro do player · ' + audioErrText());
+  });
+  audio.addEventListener('canplay', function () {
+    if (current) logEvent('player', 'Fonte pronta (canplay): ' + current.name + ' · ' + audioErrText());
   });
   function applyTheme() {
     var theme = prefs().theme;
@@ -3904,6 +4081,11 @@
         if (n) logEvent('sync', n + ' playlist(s) do YouTube atualizada(s) automaticamente');
       });
     }
+  })();
+  (function () {
+    var prof = spProfile();
+    if (prof.userId && Date.now() - (prof.at || 0) > 60 * 60 * 1000)
+      importPublicProfile(prof.userId, function (n) { if (n) rerenderPreservingFocus(); });
   })();
   checkUpdate(false);
   setInterval(function () { checkUpdate(false); }, 30 * 60 * 1000);
