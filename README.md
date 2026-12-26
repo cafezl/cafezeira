@@ -1,5 +1,9 @@
-> [!WARNING]
-> **Projeto abandonado.** O desenvolvimento da Cafezeira foi encerrado em 24/12/2026 e não haverá novas atualizações ou suporte. O repositório permanece público apenas como histórico.
+<h1 align="center">🔴 ABANDONADO 🔴</h1>
+
+<p align="center"><img src="https://img.shields.io/badge/ABANDONADO-mas%20funciona%20mais%20ou%20menos%20kk-red?style=for-the-badge" alt="ABANDONADO — mas funciona mais ou menos kk"></p>
+
+> [!CAUTION]
+> **ABANDONADO — mas funciona mais ou menos kk.** O desenvolvimento da Cafezeira foi encerrado em 24/12/2026 e não haverá novas atualizações ou suporte. O repositório permanece público apenas como histórico, use por sua conta e risco.
 
 <div align="center">
 
