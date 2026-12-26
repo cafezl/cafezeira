@@ -3,7 +3,8 @@
 <p align="center"><img src="https://img.shields.io/badge/ABANDONADO-mas%20funciona%20mais%20ou%20menos%20kk-red?style=for-the-badge" alt="ABANDONADO — mas funciona mais ou menos kk"></p>
 
 > [!CAUTION]
-> **ABANDONADO — mas funciona mais ou menos kk.** O desenvolvimento da Cafezeira foi encerrado em 24/12/2026 e não haverá novas atualizações ou suporte. O repositório permanece público apenas como histórico, use por sua conta e risco.
+> **ABANDONADO — mas funciona mais ou menos kk.** O desenvolvimento da Cafezeira foi encerrado em 24/12/2026 e não haverá novas atualizações ou suporte. O repositório permanece público apenas como histórico.
+> pois é galera eu tentei fazer um app para tizem inspirado no revera, mais a tv é muito velha (2017) seria bom se eles fizessem, o app mais eu pedi e nao me responderam, nem tudo são flores, eu gosto muito e recomendo esse app de musicas para android, tv (embora na tv fique só uma tela branca quando eu testei, e também não mes responderam quando avisei kk) enfim com vcs meus app de musica favorito https://github.com/caruno-git/Revera
 
 <div align="center">
 
