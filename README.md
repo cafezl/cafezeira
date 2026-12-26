@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Projeto abandonado.** O desenvolvimento da Cafezeira foi encerrado em 24/12/2026 e não haverá novas atualizações ou suporte. O repositório permanece público apenas como histórico.
+
 <div align="center">
 
 # ☕ Cafezeira
